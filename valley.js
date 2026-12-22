@@ -1,3 +1,4 @@
+import * as S from "./sanctuary.js";
 import * as W from "./world.js";
 
 // Each sprite is drawn in the same low-resolution grid as the valley.
@@ -72,9 +73,40 @@ const colors = {
   Y: "#ffdc4f",
   P: "#d69aff",
 };
+export function portrait(i) {
+  let p = "";
+  fauna[i].forEach((row, y) =>
+    Array.from(row).forEach((a, x) => {
+      if (colors[a])
+        p +=
+          '<rect x="' +
+          x +
+          '" y="' +
+          y +
+          '" width="1" height="1" fill="' +
+          colors[a] +
+          '"/>';
+    }),
+  );
+  return (
+    '<svg class="petIcon" viewBox="-1 -2 ' +
+    (Math.max(...fauna[i].map((row) => row.length)) + 2) +
+    ' 11" shape-rendering="crispEdges" aria-hidden="true">' +
+    p +
+    "</svg>"
+  );
+}
+const lots = [
+  [63, 84],
+  [51, 124],
+  [143, 143],
+  [191, 123],
+  [99, 67],
+  [173, 139],
+];
 const anchors = [
   [82, 74],
-  [37, 118],
+  [53, 109],
   [128, 135],
   [188, 100],
   [153, 96],
@@ -363,7 +395,7 @@ export function landscape(canvas) {
       }
     if (n >= 1) {
       cabin(35, 100, "#f36146", t, lights);
-      wheel(50, 96, t * 1.4);
+      wheel(50, 96, t * (1.4 + s.san.paid[2] * 0.7));
       for (let i = 0; i < 4; i++) box(70 + i * 5, 111, 4, 12, "#844032");
       box(69, 109, 22, 3, "#ffd28b");
       box(73, 106, 2, 20, bark);
@@ -483,6 +515,77 @@ export function landscape(canvas) {
       }
     }
     for (let x of [5, 24, 202, 221]) if (n >= 2) tree(x, 165, 1.1);
+    const v = s.san;
+    targets.length = 0;
+    v.homes.forEach((lv, i) => {
+      if (!lv) return;
+      const [x, y] = lots[i];
+      targets.push({ x, y: y - 6, i: 20 + i });
+      oval(x, y, 12, 3, "#14253777");
+      if (i === 0) {
+        box(x - 2, y - 19, 4, 20, ink);
+        box(x - 1, y - 14, 2, 14, "#935334");
+        box(x - 7, y - 21, 15, 14, ink);
+        box(x - 6, y - 20, 13, 12, "#ffbd58");
+        for (let j = 0; j < 7; j++)
+          box(x - j - 2, y - 27 + j, 5 + 2 * j, 2, j === 6 ? ink : "#e4484c");
+        oval(x, y - 15, 3, 3, ink);
+        box(x - 3, y - 11, 7, 2, bark);
+      } else if (i === 1) {
+        box(x - 12, y - 7, 24, 8, ink);
+        box(x - 11, y - 5, 22, 5, bark);
+        for (let j = 0; j < 5 + lv; j++)
+          flower(
+            x - 10 + ((j * 5) % 21),
+            y - 6 - (j % 3) * 3,
+            ["#ffafdf", "#fffeba", "#fa668d"][j % 3],
+          );
+      } else if (i === 2) {
+        oval(x, y - 2, 16, 7, "#40ebe2");
+        oval(x, y - 2, 14, 6, "#234c8b");
+        for (let j = 0; j <= lv; j++) {
+          const a = x - 10 + j * 4,
+            h = y - 2 - (j % 2) * 3;
+          oval(a, h, 4, 2, "#83da5c");
+          flower(a, h - 1, "#ffacec");
+        }
+      } else if (i === 3) {
+        oval(x, y - 2, 14, 11, ink);
+        oval(x, y - 3, 12, 10, "#a46c49");
+        oval(x, y - 1, 7, 7, ink);
+        box(x - 10, y - 13, 20, 3, "#6bc55a");
+        box(x - 6, y - 15, 13, 3, "#b3f358");
+      } else if (i === 4) {
+        box(x - 2, y - 18, 5, 19, bark);
+        for (let j = 0; j < 4; j++)
+          oval(
+            x + (j % 2 ? 4 : -4),
+            y - 12 - j * 4,
+            9,
+            6,
+            j < 2 ? "#65369e" : "#c96cfc",
+          );
+        flower(x, y - 19, cream);
+      } else {
+        for (let j = -1; j <= 1; j++) {
+          const h = j ? 9 : 17;
+          box(x + j * 6 - 3, y - h, 7, h, ink);
+          box(x + j * 6 - 2, y - h, 5, h - 1, "#2ec9ed");
+          box(x + j * 6 - 2, y - h, 2, h - 2, "#a6ffff");
+        }
+      }
+      if (lv >= 2) {
+        box(x + 8, y - 8, 2, 8, bark);
+        box(x + 8, y - 9, 5, 4, "#ffcc57");
+        lights.push([x + 9, y - 7]);
+      }
+      if (lv >= 3) flower(x - 8, y - 4, "#ffe67e");
+      if (lv >= 4) flag(x - 8, y - 13, t, "#ff72ac");
+      if (lv === 5) {
+        box(x - 2, y - 5, 5, 2, "#ffec54");
+        box(x, y - 7, 1, 6, "#fffca3");
+      }
+    });
     if (sunset) box(0, 0, 224, 166, "rgba(255,100,35," + 0.26 * sunset + ")");
     if (dark) box(0, 0, 224, 166, "rgba(17,18,72," + 0.64 * dark + ")");
     if (sky === 1) box(0, 0, 224, 166, "#2936653d");
@@ -549,7 +652,18 @@ export function landscape(canvas) {
         box(x + 1, 120, 1, 1, "white");
       }
     }
-    targets.length = 0;
+    if (v.find >= 0) {
+      const [, , , x, y] = S.finds[v.find];
+      targets.push({ x, y, i: 30 });
+      const r = 5 + Math.round(1.5 * Math.sin(t * 5));
+      oval(x, y, 8, 8, "#fff84b35");
+      box(x - 2, y - 4, 6, 10, ink);
+      box(x - 4, y - 2, 10, 6, ink);
+      box(x - r, y - 1, r * 2 + 1, 3, "#ffcb30");
+      box(x - 1, y - r, 3, r * 2 + 1, "#ffcb30");
+      box(x - 1, y - 2, 3, 5, "#fff");
+      box(x - 2, y - 1, 5, 3, "#fff");
+    }
     W.species.forEach((_, i) => {
       if (!W.present(s, n, i)) return;
       let [x, y] = anchors[i],
@@ -559,7 +673,28 @@ export function landscape(canvas) {
         x += Math.sin(a) * (i === 2 ? 23 : 10);
         y += Math.cos(a * 1.5) * (i === 2 ? 3 : 5);
       } else y += Math.sin(a) * 1.1;
-      const k = 1.6;
+      if (i === 2) {
+        const jump = Math.max(0, Math.sin(t * 1.7) - 0.65) * 30;
+        if (jump) {
+          box(x - 6, y + 3, 12, 1, cream);
+          box(x - 8, y, 2, 2, "#8dfaff");
+          y -= jump;
+        }
+      }
+      if (i === 5) y -= 8 * Math.max(0, Math.sin(t * 3));
+      if (i === 3 || i === 4) {
+        if (night || sky === 1) {
+          box(x + 4, y - 7, 4, 1, cream);
+          box(x + 5, y - 9, 2, 2, cream);
+          y += 2;
+        } else x += Math.sin(a * 0.6) * 9;
+      }
+      if (i === 0 && sky === 1 && v.homes[0]) {
+        x = 62;
+        y = 77;
+      }
+      const k = v.friend[i] === 180 ? 1.85 : 1.6;
+      if (v.friend[i] === 180) oval(x, y + 6, 10, 2, "#ffda56");
       const flip = Math.cos(a) > 0 && [2, 7].includes(i);
       if (![0, 1, 8, 11].includes(i)) oval(x, y + 6, 8, 2, "#15234b61");
       pattern.forEach((r, v) =>
@@ -576,7 +711,18 @@ export function landscape(canvas) {
         box(x - 2, y - 15, 5, 6, "#ffdf54");
         box(x, y - 14, 1, 2, ink);
         box(x, y - 11, 1, 1, ink);
-      }
+      } else if (v.gifts[i]) {
+        box(x - 5, y - 17, 11, 10, ink);
+        box(x - 4, y - 16, 9, 8, "#ff4764");
+        box(x, y - 16, 2, 8, cream);
+        box(x - 5, y - 14, 11, 2, cream);
+      } else if (!v.wait[i]) {
+        box(x - 3, y - 13, 7, 3, ink);
+        box(x - 2, y - 14, 2, 3, "#ff5c8e");
+        box(x + 1, y - 14, 2, 3, "#ff5c8e");
+        box(x - 2, y - 12, 5, 2, "#ff5c8e");
+        box(x - 1, y - 10, 3, 1, "#ff5c8e");
+      } else if (S.team(s, i)) box(x - 3, y - 10, 7, 2, "#66ffed");
       targets.push({ x, y, i });
     });
   }

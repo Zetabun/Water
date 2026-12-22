@@ -1,3 +1,5 @@
+import { background, tile } from "./strata.js";
+import { floorInfo } from "./game.js?v=0.8.0";
 import * as L from "./living.js";
 import {
   drills,
@@ -8,8 +10,8 @@ import {
   ripe,
   skeleton,
   comboSpeed,
-} from "./game.js?v=0.7.0";
-import { fmt, minerals } from "./data.js";
+} from "./game.js?v=0.8.0";
+import { fmt, minerals, raw, labels } from "./data.js";
 const sheets = {};
 export function atlas(name) {
   if (!sheets[name]) {
@@ -249,7 +251,7 @@ export function mineScreen(canvas) {
             ? "+5 stone"
             : e.broken
               ? e.ore
-                ? "+" + e.ore + " ore"
+                ? "+" + e.ore + " " + labels[raw(s.region)]
                 : e.litres
                   ? "+" + fmt(e.litres) + " L"
                   : s.lab[1]
@@ -268,16 +270,8 @@ export function mineScreen(canvas) {
     last = time;
     const anim = s.motion ? time / 1000 : 0;
     rect(c, 0, 0, 224, 190, ink);
-    sprite(c, pixel, 0, 185, 887, 122, 0, 0, 224, 31);
-    for (let x of [21, 199])
-      rect(
-        c,
-        x,
-        19,
-        3,
-        3,
-        Math.floor(anim * 3) % 3 === 1 ? "#ffbb3e" : "#fff9ac",
-      );
+    const { layer } = floorInfo(s);
+    background(c, s.region, layer, anim);
     for (let x of [5, 207]) {
       for (let y = 32; y < 160; y += 15)
         sprite(c, pixel, 10, 339, 40, 59, x - 3, y, 11, 15);
@@ -293,47 +287,7 @@ export function mineScreen(canvas) {
         if (stamp[1]) return;
         y++;
       }
-      const src = [
-        [94, 309],
-        [360, 311],
-        [271, 310],
-        [533, 310],
-        [625, 494],
-      ][k];
-      if (k === 2 && (s.region === 3 || s.region === 4))
-        src.splice(0, 2, 537, 311);
-      if (t.water && k < 2) src.splice(0, 2, 358, 400);
-      if (k === 3) src.splice(0, 2, 535, 311);
-      rect(c, x, y, 20, 20, "#444b72");
-      sprite(c, pixel, ...src, 80, 80, x, y, 20, 20);
-      if (s.region > 0)
-        rect(
-          c,
-          x,
-          y,
-          20,
-          20,
-          [
-            "",
-            "#d5b99724",
-            "#ff9b4420",
-            "#056fb320",
-            "#41268837",
-            "#c455ed2e",
-            "#26a17b45",
-            "#69cff347",
-            "#df552337",
-          ][s.region] || "#2edeb533",
-        );
-      if (k === 1 && !t.water) {
-        rect(c, x + 4, y + 7, 8, 1, "#7a84a4");
-        rect(c, x + 7, y + 10, 9, 1, "#7a84a4");
-      }
-      if (k === 3 && s.region === 3) rect(c, x + 4, y + 5, 11, 10, "#2fe2fbcc");
-      if (k === 4) {
-        rect(c, x + 3, y + 3, 5, 1, yellow);
-        rect(c, x + 5, y + 1, 1, 5, yellow);
-      }
+      tile(c, s.region, t, x, y, i, layer);
       if (t.water && k >= 2)
         path(
           c,

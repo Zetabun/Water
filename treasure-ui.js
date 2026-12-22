@@ -1,7 +1,7 @@
-import * as T from "./treasure.js?v=0.7.0";
-import { raw, labels, rewards, fmt, clock } from "./data.js?v=0.7.0";
-import { icon } from "./art.js?v=0.7.0";
-import { chestRegion, chestOptions } from "./game.js?v=0.7.0";
+import * as T from "./treasure.js?v=0.8.0";
+import { raw, labels, rewards, fmt, clock } from "./data.js?v=0.8.0";
+import { icon } from "./art.js?v=0.8.0";
+import { chestRegion, chestOptions } from "./game.js?v=0.8.0";
 const svg = (w, h, inside) =>
   `<svg aria-hidden="true" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges">${inside}</svg>`;
 const rect = (x, y, w, h, c) =>

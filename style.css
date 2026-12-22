@@ -1633,3 +1633,145 @@ textarea {
   pointer-events: none;
   color: var(--green);
 }
+/* Valley controls and mineral samples */
+#title .line {
+  font-size: 4.65cqw;
+}
+.floorNum {
+  white-space: nowrap;
+  font-size: 4.3cqw;
+}
+.biomeTitle {
+  color: #ffdfa5;
+}
+.specRock {
+  image-rendering: pixelated;
+  display: inline-block;
+  width: 7cqw;
+  vertical-align: middle;
+}
+.resource .specRock {
+  width: 4.9cqw;
+  margin-right: 1.5cqw;
+}
+.slot .specRock {
+  width: 12cqw;
+}
+.row .specRock {
+  width: 10cqw;
+}
+.specimen .specRock {
+  width: 24cqw;
+  filter: drop-shadow(0 1cqw 0 #a56c58);
+}
+.samples,
+.flowBtns,
+.sanStrip,
+.petHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1cqw;
+}
+.samples button {
+  padding: 1cqw;
+}
+.samples .specRock {
+  width: 12cqw;
+}
+.sanStrip {
+  background: #231b38;
+  padding: 0 1.2cqw;
+  border-block: 2px solid #685888;
+  font-size: 4cqw;
+}
+.sanStrip button {
+  min-height: 10cqw;
+  flex: 1 0 auto;
+}
+.sanStrip .sprite {
+  width: 4.5cqw;
+  vertical-align: middle;
+  margin-right: 1cqw;
+}
+#valley ~ .tabs {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #19142a;
+}
+.sanPage .tabs {
+  position: sticky;
+  top: 10cqw;
+  background: #19142a;
+  z-index: 2;
+}
+.sanPage .tabs button {
+  font-size: 4.2cqw;
+}
+.sanPage .row {
+  min-height: 17cqw;
+}
+.sanPage .barrow .sprite {
+  width: 5cqw;
+  vertical-align: middle;
+}
+.petHead {
+  padding: 3cqw;
+  background: #2f2549;
+}
+.petIcon {
+  width: 12cqw;
+  flex-shrink: 0;
+}
+.petHead .petIcon {
+  width: 18cqw;
+}
+.heartRow {
+  color: #ff82a3;
+  letter-spacing: 0.5cqw;
+}
+.flowBtns .btn {
+  flex: 1;
+  min-width: 0;
+  margin-top: 1cqw;
+}
+#petName {
+  width: 95%;
+  margin: 2%;
+  font: inherit;
+  font-size: max(16px, 5cqw);
+  background: #2d233f;
+  color: #fff;
+  border: 2px solid #8777ae;
+  padding: 3cqw;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.helpLink {
+  color: var(--green);
+  font-size: 4cqw;
+  padding: 1.3cqw 2cqw;
+}
+.manual summary {
+  cursor: pointer;
+  padding: 2cqw 1cqw;
+  color: var(--green);
+}
+.manual details {
+  border-bottom: 2px solid #514567;
+  padding: 1.4cqw 2cqw;
+}
+.manual .sub {
+  padding-bottom: 2cqw;
+}
+.specimen {
+  top: 9%;
+  height: 72%;
+}
+#title .line button.biomeTitle {
+  font-size: 4.45cqw;
+}
+#title .floorNum {
+  font-size: 4cqw;
+}

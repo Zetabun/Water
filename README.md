@@ -2,6 +2,32 @@
 
 Mine the rock face, catch water in the shaft and bring a valley back to life. Aquifer is a portrait browser game. Open the play link on a phone or use a mouse on desktop.
 
+## Update 0.8 — The Living Sanctuary
+
+**Where to start.** Tap the mine title to check your survey and next gate. Open gate 10 and visit **Surface → Friends**. Record the Spring finch, give it a 10 L snack and finish its first request for 15 stone. A level-one Finch lodge costs 40 L and 25 stone and adds the remaining five friendship points for your first companion. Select the finch again and add it to your team for 6% more water from rocks.
+
+**Sanctuary.** All twelve species keep existing sightings. Yellow exclamation marks signal a new visitor, hearts show requests and red parcels are gifts. Tap wildlife directly or visit recorded animals in Friends, even when their usual weather has changed. A sparkle hides a reward, with one saved at a time. The first appears after 30 seconds and the next waits 15 minutes after collection.
+
+| Friendship | Unlock |
+|---|---|
+| 0 · Visitor | Name, feed and fulfill requests |
+| 10 · Familiar | One gift every two hours at base speed, two stored |
+| 40 · Friendly | Can join your team for a passive effect |
+| 95 · Trusted | On the team, improves future gifts and charges a skill in four hours. Stores one use |
+| 180 · Bonded | Keeps another 1% bonus even off the team |
+
+A snack adds 10 friendship every five minutes. Requests add up to 25 and award two scrap every 20 minutes. Only actions you choose spend resources. Each home level adds five friendship to recorded residents and 12% gift speed. Levels two and four each add one storage space. **Collect all** handles multiple gifts without losing their earned bonuses.
+
+Every 50 XP raises the sanctuary level up to 50. Districts, sightings, friendship, homes, gifts and finds earn XP. Team slots open at levels 2, 10 and 20. Every five levels adds 2% gift speed. Companions, friendship and buildings survive floods.
+
+**Water distribution.** Tap the mill or the water rate under the valley. Five optional lines spend from the pool in order, a minute at a time. Accelerate gardens, wildlife gifts, the mill or the boat, or boost rare spawns with a crystal spring. Each line has three rates. An empty pool pauses the extra effect and preserves normal production. Turning a line off ends its boost immediately. Existing irrigation, orders and pier costs are separate. Gifts, skill charging, discoveries and water payments respect the offline limit.
+
+**Mining.** The top counter shows your local floor. Absolute depth and gate requirements remain available by tapping the title. The 12 finite biomes end at depths 10, 25, 50, 75, 100, 150, 250, 400, 600, 900, 1250 and 2000. The Primordial Ocean continues indefinitely, with three repeating 50-floor layers. Returning to an older biome preserves the board and lets you gather its materials.
+
+Each biome has five distinct specimens, including its local deposit. Middle and deep layers increase new rock HP by 5% and 10%, rounded to whole points. A gold plus marks rich metal or material deposits, worth one extra unit. Pins help target specific minerals. The first four discoveries per biome earn three research samples. Optional permanent bits add 25% pick and drill damage in their own biome. Find them in **Tools**, the field guide or the gate panel. Copper and iron tool grades affect all biomes for the current run. The pump and turbine are required at gates 75 and 100.
+
+Open **Settings → How to play** or the question mark on a screen for the feature guide. Earlier saves migrate automatically.
+
 ## Update 0.7 — The travelling merchant
 
 **Water has two jobs.** Open **Surface → Water guide** to see your next district, its unlocks and the remaining litres or gate. Deliveries from releases, gates and overflow increase lifetime restoration and the spendable pool together. Meadow opens at 210 L, Pond at 510 L. Spending pool water never reduces restoration. Deeper mine regions require a completed survey, a full shaft tank and the gate payment.
@@ -115,6 +141,8 @@ Serve the repository root over HTTP, for example with `python -m http.server 800
 
 - `data.js` defines the economy, unlocks and catalogues.
 - `treasure.js` handles maps, cavern puzzles, chest tiers, discoveries and UTC contracts. `treasure-ui.js` draws the pixel art and menus for them.
+- `sanctuary.js` handles wildlife, residences, gifts and water distribution. `sanctuary-ui.js` draws their menus.
+- `strata.js` draws the biome scenery, rock tiles and matching field guide samples.
 - `game.js` runs the simulation for live play and offline returns.
 - `art.js` draws the mine, particles, water, garden and fossil boards. The artwork in `art/` supplies scenery and sprites.
 - `equipment.js` handles items, sets, recipes, loadouts and merchant stock. `gear-ui.js` draws the equipment screens and pixel icons.

@@ -1,5 +1,6 @@
+import * as S from "./sanctuary.js";
 import * as E from "./equipment.js";
-import * as T from "./treasure.js?v=0.7.0";
+import * as T from "./treasure.js?v=0.8.0";
 import * as W from "./world.js";
 import * as L from "./living.js";
 import {
@@ -25,6 +26,50 @@ export const gates = areas.map((x) => x[1]);
 const zeros = (n) => Array(n).fill(0);
 const keys = shop.flat().map((x) => x[0]);
 export const band = (s) => gates.findIndex((d) => d >= s.depth);
+export function floorInfo(s, b = s.region) {
+  const start = b ? gates[b - 1] + 1 : 1,
+    end = gates[b],
+    count = end - start + 1;
+  const floor = b === band(s) ? s.depth - start + 1 : count;
+  const layer = Number.isFinite(count)
+    ? Math.min(2, Math.floor(((floor - 1) * 3) / count))
+    : Math.floor((floor - 1) / 50) % 3;
+  return { floor, count, start, end, layer };
+}
+export const layerNames = ["Upper", "Middle", "Deep"];
+export function hardness(b, k, layer) {
+  const base =
+    health[b]?.[k] || Math.ceil(areas[b][9] * [1, 1.1, 1.2, 1.3, 1.4][k]);
+  return Math.round(base * (1 + layer * 0.05));
+}
+export const bitNames = [
+  "Quarry wedge",
+  "Lime cutter",
+  "Copper wedge",
+  "Flood bit",
+  "Fault breaker",
+  "Gem saw",
+  "Root shear",
+  "Ice auger",
+  "Magma blade",
+  "Reef cutter",
+  "Trench spike",
+  "Void chisel",
+  "World drill",
+];
+export function bit(s, b = s.region) {
+  const key = raw(b),
+    cost = [55, 6, 18, 12, 22, 40, 65, 100, 140, 190, 250, 350, 500][b];
+  return { key, cost, owned: !!(s.bits & (1 << b)), name: bitNames[b] };
+}
+export function fit(s, b) {
+  if (!Number.isInteger(b) || b < 0 || b > band(s)) return false;
+  const { key, cost, owned } = bit(s, b);
+  if (owned || s[key] < cost) return false;
+  s[key] -= cost;
+  s.bits |= 1 << b;
+  return true;
+}
 export const town = (s) =>
   Math.min(
     thresholds.filter((x) => s.sent >= x).length,
@@ -47,7 +92,7 @@ export const quota = (s) =>
 export const mapped = (s) =>
   s.floods && s.depth <= s.record && s.done < quota(s);
 export const pump = (s) =>
-  (1 + E.bonus(s, 2) / 100) *
+  (1 + (E.bonus(s, 2) + S.effect(s, 5)) / 100) *
   ((E.power(s, 2) ? 3 : 0) +
     6 * s.u.pump * (1 + s.u.twin) +
     (s.lab[3] >= 4 ? 3 : 0) +
@@ -61,7 +106,11 @@ export const forgeRate = (s) =>
   (s.extra[4] ? 2 : 1) *
   (has(s, 3, 1) ? 1.2 : 1) *
   (1 +
-    (E.bonus(s, 4) + (E.power(s, 4, true) && s.power ? 20 : 0)) / 100 +
+    (E.bonus(s, 4) +
+      S.effect(s, 4) +
+      3 * s.san.paid[2] +
+      (E.power(s, 4, true) && s.power ? 20 : 0)) /
+      100 +
     W.effect(s, W.FORGE) / 100 +
     (W.weather(s) === 2 ? 0.05 : 0));
 export const drillPower = (s) =>
@@ -82,6 +131,7 @@ export const bonus = (s) =>
   1 +
   (L.collection(s) ? 0.05 : 0) +
   T.mastery(s) * 0.01 +
+  S.effect(s, 0) / 100 +
   (E.power(s, 2, true) ? 0.08 : 0) +
   W.effect(s, W.TRAY) / 100 +
   (W.weather(s) === 1 && s.living.event !== L.RAIN ? 0.05 : 0) +
@@ -111,9 +161,13 @@ export const drillRate = (s, away = false) =>
   (1 +
     s.u.belt * 0.1 +
     (E.bonus(s, 1) +
+      S.effect(s, 11) +
+      3 * s.san.paid[2] +
+      (S.effect(s, 8) && W.season(s).night ? S.effect(s, 8) : 0) +
       (E.power(s, 1, true) && s.water >= s.cap * 0.5 ? 10 : 0) +
       (away
         ? E.bonus(s, 7) +
+          S.effect(s, 9) +
           (E.power(s, 7, true) && s.water >= s.cap * 0.5 ? 12 : 0)
         : 0)) /
       100 +
@@ -130,6 +184,8 @@ export const random = (s) =>
 export const rareMultiplier = (s) =>
   (1 +
     (E.bonus(s, 5) +
+      S.effect(s, 3) +
+      s.san.paid[4] * 8 +
       (E.power(s, 5, true) && s.water >= s.cap * 0.75 ? 20 : 0)) /
       100) *
   (W.weather(s) === 3 ? 1.1 : 1) *
@@ -148,8 +204,8 @@ function rock(s, i) {
     random(s) < 0.06
   )
     kind = s.pin % 5;
-  let hp =
-    health[b]?.[kind] || Math.ceil(areas[b][9] * [1, 1.1, 1.2, 1.3, 1.4][kind]);
+  const { layer } = floorInfo(s, b);
+  const hp = hardness(b, kind, layer);
   let water =
     random(s) < 0.24
       ? Math.max(1, Math.floor(areas[b][8] * (random(s) < 0.16 ? 0.45 : 0.11)))
@@ -159,12 +215,19 @@ function rock(s, i) {
     (s.total === 12 ||
       random(s) <
         (s.living.event === L.GOLD ? 0.22 : E.power(s, 4) ? 0.024 : 0.012));
-  return { kind, hp, max: hp, water, golden };
+  return {
+    kind,
+    hp,
+    max: hp,
+    water,
+    golden,
+    rich: !!(b && kind === 2 && layer && (s.seed >>> 8) % 10 < layer),
+  };
 }
 export function grid(s) {
   s.tiles = Array.from({ length: 48 }, (_, i) => rock(s, i));
   s.targets = [-1, -1, -1, -1];
-  if (!s.total) {
+  if (!s.total && s.region === 0) {
     const rows = [
       "00100102",
       "01001000",
@@ -320,6 +383,8 @@ export function fresh(seed = Date.now()) {
   W.migrate(s, false);
   T.migrate(s);
   E.migrate(s);
+  S.migrate(s);
+  s.bits = 0;
   grid(s);
   return s;
 }
@@ -632,6 +697,7 @@ function performStrike(s, i, manual, emit, damage, cascade) {
     j.carry +=
       hit *
       (j.power +
+        (s.bits & (1 << b) ? 50 : 0) +
         (manual
           ? (W.effect(s, W.PICK) +
               E.bonus(s, 0) +
@@ -684,6 +750,13 @@ function performStrike(s, i, manual, emit, damage, cascade) {
     s.living.blocks > 1
   )
     s.living.blocks--;
+  if (s.living.site < 0 && s.living.pending < 0 && s.living.blocks > 1) {
+    s.san.scout += S.effect(s, 10) / 100;
+    if (s.san.scout >= 1) {
+      s.san.scout--;
+      s.living.blocks--;
+    }
+  }
   L.discover(s, random);
   const golden = !!t.golden,
     geode =
@@ -724,7 +797,7 @@ function performStrike(s, i, manual, emit, damage, cascade) {
     if (s.total % 2 === 0) s.gems++;
     if (s.living.event === L.AWAKEN || random(s) < 0.12) s.fragments++;
   }
-  let ore = k === 2 && b ? 1 : 0;
+  let ore = k === 2 && b ? (t.rich ? 2 : 1) : 0;
   let litres = t.water;
   if (!litres && s.lab[0] && s.total % 10 === 0) litres = 1;
   const burst =
@@ -770,6 +843,11 @@ function performStrike(s, i, manual, emit, damage, cascade) {
   addWater(s, litres);
   if (sub && s.shells[i - 32] < 1 + u.basket) {
     s.soak[i - 32] += (E.power(s, 3, true) ? 2 : 1) + (s.extra[3] ? 1 : 0);
+    s.san.soak += S.effect(s, 2) / 100;
+    if (s.san.soak >= 1) {
+      s.soak[i - 32]++;
+      s.san.soak--;
+    }
     if (s.extra[3]) s.extra[3]--;
     if (s.soak[i - 32] >= 6 - u.jets) {
       s.shells[i - 32]++;
@@ -851,7 +929,11 @@ export function sail(s, r) {
 }
 export const boatSpeed = (s) =>
   (s.living.event === L.CURRENT ? 3 : 1) *
-  (1 + E.bonus(s, 6) / 100 + (s.parts >= 2 ? 0.2 : 0) + relic(s, 7) * 0.2);
+  (1 +
+    (E.bonus(s, 6) + S.effect(s, 6) + S.effect(s, 7) + s.san.paid[3] * 6) /
+      100 +
+    (s.parts >= 2 ? 0.2 : 0) +
+    relic(s, 7) * 0.2);
 export function steer(s) {
   if (
     !s.sailing ||
@@ -910,6 +992,8 @@ export function irrigated(s) {
 }
 export const cropDuration = (s) =>
   (s.fed ? 300 : 600) / (s.lab[3] ? 1.2 : 1) / (s.lab[3] >= 2 ? 1.1 : 1);
+export const gardenSpeed = (s) =>
+  1 + (S.effect(s, 1) + 10 * s.san.paid[0]) / 100;
 export const ripe = (s) => s.gardenOn && s.plantTime >= cropDuration(s);
 export const seedOpen = (s, i) =>
   i === 0 ||
@@ -1112,6 +1196,7 @@ export function step(s, dt, emit, away = false, avoid = -1, onBoard = true) {
 function simulate(s, dt, emit, away, avoid) {
   let t = town(s);
   W.advance(s, dt, away);
+  S.tick(s, t, dt);
   if (t >= 2) {
     s.treasure.minute += dt;
     while (s.treasure.minute >= 60) {
@@ -1154,7 +1239,10 @@ function simulate(s, dt, emit, away, avoid) {
         else s.pool -= 25;
         s.fed = true;
       }
-      s.plantTime = Math.min(cropDuration(s), s.plantTime + dt);
+      s.plantTime = Math.min(
+        cropDuration(s),
+        s.plantTime + dt * gardenSpeed(s),
+      );
       if (s.autoPlant && ripe(s)) collect(s);
     }
   }

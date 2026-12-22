@@ -1,3 +1,6 @@
+import * as S from "./sanctuary.js";
+import { sanctuaryUI } from "./sanctuary-ui.js";
+import { specimen as rockImage } from "./strata.js";
 import * as E from "./equipment.js";
 import {
   equipmentUI,
@@ -6,10 +9,10 @@ import {
   describe,
   sprite as gearSprite,
 } from "./gear-ui.js";
-import * as T from "./treasure.js?v=0.7.0";
-import { treasureUI, lootText } from "./treasure-ui.js?v=0.7.0";
+import * as T from "./treasure.js?v=0.8.0";
+import { treasureUI, lootText } from "./treasure-ui.js?v=0.8.0";
 import * as W from "./world.js";
-import { landscape } from "./valley.js?v=0.7.0";
+import { landscape } from "./valley.js?v=0.8.0";
 import { playClip, silence } from "./clips.js";
 import * as L from "./living.js";
 import * as J from "./journal.js";
@@ -35,10 +38,9 @@ import {
   minerals,
   fmt,
   clock,
-  iconFor,
   raw,
-} from "./data.js?v=0.7.0";
-import * as G from "./game.js?v=0.7.0";
+} from "./data.js?v=0.8.0";
+import * as G from "./game.js?v=0.8.0";
 import {
   icon,
   crop,
@@ -46,7 +48,7 @@ import {
   atlas,
   mineScreen,
   activityArt,
-} from "./art.js?v=0.7.0";
+} from "./art.js?v=0.8.0";
 const $ = (q) => document.querySelector(q);
 const hud = $("#hud"),
   panel = $("#panel"),
@@ -116,9 +118,10 @@ const row = (img, head, sub, control = "") =>
 const rows = (arr) => text(arr.join(""), "rows");
 const note = (t) => text(t, "lock");
 const summary = (name, item) => line(name, item, "line box");
+const helpLink = () => action("help", "?", "helpLink", "How to play • " + page);
 const sceneTitle = (name) =>
   line(
-    name,
+    text(name + helpLink()),
     action("go:" + parent(), icon(parent().toLowerCase()) + parent(), "green"),
     "line box",
   );
@@ -549,7 +552,9 @@ function activeBuffs() {
     add(
       "Irrigation",
       "Double growth for this batch",
-      s.gardenOn ? clock(G.cropDuration(s) - s.plantTime) : "Paused",
+      s.gardenOn
+        ? clock((G.cropDuration(s) - s.plantTime) / G.gardenSpeed(s))
+        : "Paused",
       "leaf",
     );
   if (sky && w.event !== L.RAIN)
@@ -602,6 +607,22 @@ function activeBuffs() {
         "gear",
       );
   });
+  S.residents.forEach(([, stat], i) => {
+    const v = S.effect(s, i);
+    if (v)
+      add(
+        S.name(s, i),
+        "+" + v + "% " + stat,
+        S.team(s, i) ? "Companion" : "Bonded",
+        "leaf",
+      );
+  });
+  S.pipes.forEach(([name, , , amt, stat, img], i) => {
+    if (s.san.paid[i])
+      add(name + " flow", "+" + amt * s.san.paid[i] + "% " + stat, "Pool", img);
+  });
+  if (G.bit(s).owned)
+    add(G.bit(s).name, "+25% pick and drill damage here", "Biome", "pick");
   return list;
 }
 const buffArt = (img) =>
@@ -788,16 +809,44 @@ let lastValley = 0;
 function drawValley() {
   valley.draw(s, G.town(s), (i, j) => G.has(s, i, j));
 }
+const sanctuary = sanctuaryUI({
+  line,
+  text,
+  btn,
+  action,
+  bar,
+  mini,
+  caption,
+  tabs,
+  row,
+  rows,
+  icon,
+});
+let sanTab = 0,
+  petId = -1,
+  sanMsg = "";
+function openSan(t = 0, id = -1, msg = "") {
+  if (!G.town(s)) return toast("Open gate 10 to welcome the first visitor.");
+  sanTab = t;
+  petId = id;
+  sanMsg = msg;
+  pop("sanctuary");
+}
 function sight(i) {
-  if (W.spot(s, G.town(s), i)) {
+  if (S.seen(s, i)) openSan(0, i);
+  else if (W.spot(s, G.town(s), i)) {
     chime();
-    toast(W.species[i][0] + " • +2 gems and 90s of faster drills", 3000);
-  } else
-    toast(
-      s.world.seen & (1 << i)
-        ? W.species[i][0] + " already recorded"
-        : W.habitat(i),
-    );
+    openSan(0, i, "Recorded • +2 gems and +10% drill speed for 90s");
+  } else toast(W.habitat(i));
+  on();
+  save();
+}
+function findOnMap() {
+  const result = S.discover(s);
+  if (!result) return;
+  chime();
+  if (modal === "sanctuary") openSan(0, -1, result);
+  else toast(result);
   on();
   save();
 }
@@ -807,36 +856,51 @@ valleyCanvas.onclick = (e) => {
     y = ((e.clientY - bounds.top) * 166) / bounds.height;
   const i = valley.hit(x, y);
   enableAudio();
-  if (i != null) sight(i);
+  if (i === 30) findOnMap();
+  else if (i >= 20) {
+    openSan(1, i - 20);
+    save();
+  } else if (i != null) sight(i);
+  else if (G.town(s) && x < 60 && y > 71 && y < 103) openSan(2);
   else if (G.town(s) >= 2 && x >= 1 && x <= 42 && y >= 102 && y <= 142) {
     openGear(3);
     save();
   } else if (G.town(s) && x > 63 && x < 100 && y > 90 && y < 133) go("River");
   else if (!G.town(s))
     toast("Fill your tank and open gate 10 to restore the spring.");
-  else toast("Tap an animal marked ! or visit Wildlife.");
+  else toast("Tap wildlife, a home, the mill or a sparkle.");
 };
 function wildlifeUI(n) {
-  return (
-    summary("Species recorded", W.sightings(s) + " / " + W.species.length) +
-    caption(
-      "Tap a visitor marked ! on the map. Each new sighting earns 2 gems and 90s of +10% drill speed.",
+  return n
+    ? btn(
+        "sanTab:0",
+        "Friends • " + W.sightings(s) + " / 12 recorded",
+        "wide mint",
+      ) +
+        btn("sanTab:1", "Build and improve habitats", "wide ghost") +
+        btn("sanTab:3", "Sanctuary guide", "wide ghost")
+    : lock("Open gate 10 to welcome wildlife.");
+}
+function sanctuaryStrip(n) {
+  const p = S.progress(s, n),
+    g = S.giftCount(s);
+  return text(
+    action(
+      "sanTab:0",
+      "♥ Lv " + p.level + (g ? " • " + g + " gifts" : " • Friends"),
+      "green",
     ) +
-    rows(
-      W.species.map(([name], i) => {
-        const seen = s.world.seen & (1 << i);
-        return row(
-          "",
-          name,
-          W.habitat(i),
-          seen
-            ? text("Logged", "green")
-            : W.present(s, n, i)
-              ? btn("spot:" + i, "Record", "mint")
-              : text("Away", "sub"),
-        );
-      }),
-    )
+      action("sanTab:1", "Homes") +
+      action(
+        "sanTab:2",
+        icon("water") + S.flowCost(s) + " L/min",
+        "",
+        "Water distribution",
+      ) +
+      (s.san.find >= 0
+        ? action("discover", "✦ Find", "gold")
+        : action("sanTab:3", "Guide", "gold")),
+    "sanStrip",
   );
 }
 function skyUI() {
@@ -886,14 +950,15 @@ function resources() {
     ["steel", s.steel],
     ["gems", s.gems],
   ];
-  if (s.region > 4) items[1] = [raw(s.region), s[raw(s.region)]];
+  if (s.region >= 3) items[1] = [raw(s.region), s[raw(s.region)]];
   paint(
     hud,
     items
       .map(([k, n]) =>
         action(
           "bag",
-          icon(k) + fmt(n),
+          (s.region && k === raw(s.region) ? rockImage(s.region, 2) : icon(k)) +
+            fmt(n),
           "resource " + (n > 9999 ? "long" : ""),
           labels[k] + " " + fmt(n),
         ),
@@ -908,7 +973,8 @@ function resources() {
           "go:" + n,
           icon(n.toLowerCase()) + n,
           (n === parent() ? "on " : "") +
-            ((n === "Mine" && G.atGate(s)) || (n === "Surface" && s.earned)
+            ((n === "Mine" && G.atGate(s)) ||
+            (n === "Surface" && (s.earned || S.giftCount(s)))
               ? "dot"
               : ""),
         ),
@@ -1199,7 +1265,7 @@ function goal() {
   if (s.region !== G.band(s))
     return [
       "Return to depth " + s.depth,
-      "This shaft only earns materials",
+      "Earlier floors give loot but no survey progress",
       "depth",
     ];
   if (G.canGate(s))
@@ -1269,10 +1335,18 @@ function goal() {
       "Break " + (6 - s.u.jets) + " rocks in one flooded spot",
       "waterInfo",
     ];
-  if (s.depth > 25 && s.grade === 0 && s.bar < 8 && !s.queue.length)
+  if (s.depth > 50 && s.grade === 1 && !s.queue.length)
+    return [
+      "Forge iron tools",
+      "12 iron bars • Triple base damage",
+      "go:Forge",
+    ];
+  if (s.depth > 25 && s.grade === 0 && !s.queue.length)
     return [
       "Forge copper tools",
-      "Smelt 32 copper ore into 8 bars",
+      s.bar >= 8
+        ? "Forge → Tools • Triple base damage"
+        : "Smelt 32 copper ore into 8 bars",
       "go:Forge",
     ];
   if (Number.isFinite(a[1]))
@@ -1355,7 +1429,7 @@ function goalsUI() {
         ],
         [
           "Surface",
-          "Open gate 10. The boat sets off automatically. Tap buoys on the river map to steer.",
+          "Record animals and feed them at the spring. Each district uses lifetime deliveries. Spend the pool on homes and boosts without losing progress.",
         ],
         [
           "Forge",
@@ -1444,9 +1518,9 @@ function goalsUI() {
 const unlocks = {
   10: [
     "The spring is flowing!",
-    "One permanent drill now runs in every shaft. Your boat is already exploring. Tap a buoy to speed up its trip.",
-    "Visit the river",
-    "go:River",
+    "Your permanent drill and boat are running. Record the finch on Surface, feed it with 10 L and collect its gifts while you mine.",
+    "Visit the spring",
+    "go:Surface",
     "River",
   ],
   25: [
@@ -1609,21 +1683,107 @@ function livingUI() {
   );
 }
 
+const rangeText = (b) => {
+  const { start, end } = G.floorInfo(s, b);
+  return "Depth " + start + (isFinite(end) ? "–" + end : "+");
+};
+function bitCard(b) {
+  const { name, owned, key, cost } = G.bit(s, b);
+  return text(
+    line(
+      rockImage(b, 2) + " " + name,
+      owned ? "Fitted" : "Optional",
+      "barrow gold",
+    ) +
+      mini(
+        "+25% pick and drill damage in " +
+          areas[b][0] +
+          ". Permanent, including after floods.",
+      ) +
+      (owned
+        ? ""
+        : mini("Have " + fmt(s[key]) + " " + labels[key]) +
+          btn(
+            "fit:" + b,
+            "Fit • " + cost + " " + labels[key],
+            "wide " + (s[key] >= cost ? "mint" : "ghost"),
+          )),
+    "box",
+  );
+}
+function shaftInfo(b) {
+  const { layer, floor, count } = G.floorInfo(s, b);
+  const key = raw(b);
+  const hint =
+    b === 0
+      ? "Spend stone on picks and drills. A full tank at gate 10 starts the valley."
+      : b === 1
+        ? "Save 12 copper ore for gate 25. The forge opens on the other side."
+        : b === 2
+          ? "Smelt 4 copper per bar. Copper tools triple base damage. Save 6 bars for the tank and 10 for gate 50."
+          : b === 3
+            ? "Smelt iron for your tank and gate. Install the pump with 8 copper bars. Revisit Copper Hollow if needed."
+            : b === 4
+              ? "Iron tools triple base damage again. Fit the turbine in Drills before gate 100."
+              : b === 12
+                ? "Use atlas gold for the final tool temper. After gate 2000 the ocean has no bottom."
+                : "Use " +
+                  labels[key] +
+                  " for the tank, gate and Forge → Tools. Each temper adds 4 base damage.";
+  return text(
+    line(G.layerNames[layer] + " layer", rangeText(b), "barrow green") +
+      mini(
+        "Floor " +
+          floor +
+          (isFinite(count) ? " of " + count : "") +
+          " • New rocks " +
+          G.hardness(b, 0, layer) +
+          "–" +
+          G.hardness(b, 4, layer) +
+          " HP. Pick " +
+          G.pickPower(s) +
+          " • Drill " +
+          G.drillPower(s) +
+          " base.",
+      ) +
+      text(
+        [0, 1, 2, 3, 4]
+          .map((k) =>
+            action(
+              "mineral:" + (5 * b + k),
+              rockImage(b, k),
+              "",
+              "Inspect " + minerals[b * 5 + k],
+            ),
+          )
+          .join(""),
+        "samples",
+      ) +
+      mini(minerals[5 * b + 2] + " yields " + labels[key] + ". " + hint) +
+      mini(
+        "Clear the survey bar to descend. Deeper layers harden new rocks by up to 10%." +
+          (b ? " Look for a gold + on rich ore for an extra unit." : ""),
+      ),
+    "box",
+  );
+}
 function mineUI() {
   let a = areas[s.region],
     b = G.band(s),
     at = G.atGate(s);
-  let highlight = at
-    ? "Gate " + s.depth
-    : s.region !== b
+  const { floor, count } = G.floorInfo(s);
+  const highlight =
+    s.region !== b
       ? "Return"
-      : "D." + s.depth;
+      : at
+        ? "Gate " + s.depth
+        : "Floor " + floor + (isFinite(count) ? "/" + count : "");
   paint(
     title,
     text(
-      action("depth", a[0]) +
+      action("depth", a[0], "biomeTitle", "Biome and gate requirements") +
         action("guide", icon("book"), "", "Mineral field guide") +
-        action("depth", highlight, "green"),
+        action("depth", highlight, "green floorNum", "Biome floor and gate"),
       "line",
     ) +
       bar(s.done, G.quota(s)) +
@@ -1678,6 +1838,17 @@ function mineUI() {
         price("tank", t.res, t.cost, s[t.res] >= t.cost),
       ),
     );
+  if (tab === 0 && s.region > 0 && !G.bit(s).owned) {
+    const { key, cost, name } = G.bit(s);
+    arr.push(
+      row(
+        rockImage(s.region, 2),
+        name,
+        "Permanent +25% damage here • " + cost + " " + labels[key],
+        btn("localBit:" + s.region, "Inspect", "ghost"),
+      ),
+    );
+  }
   if (tab === 1 && G.drills(s))
     arr.push(
       row(
@@ -1707,7 +1878,9 @@ function mineUI() {
   return (
     tabs(["Tools", "Drills", "Water"], tab, "tab", quick) +
     rows(arr) +
-    btn("depth", "Gate requirements", "wide ghost")
+    (tab === 0 && (!s.region || G.bit(s).owned) ? bitCard(s.region) : "") +
+    btn("depth", "Biome, ore & gate requirements", "wide ghost") +
+    btn("help", "How to play", "wide ghost")
   );
 }
 function forgeUI() {
@@ -1798,7 +1971,18 @@ function forgeUI() {
         btn("temper", "Temper", rank + 4 > G.band(s) ? "dim" : ""),
       ),
     ]);
-  return scene + info + tabs(["Smelt", "Tools", "Queue"]) + body;
+  return (
+    scene +
+    info +
+    tabs(["Smelt", "Tools", "Queue"]) +
+    (unlocked && tab === 1
+      ? mini(
+          "Tool grades affect every biome this run. Local bits are permanent and optional.",
+        )
+      : "") +
+    body +
+    (unlocked && tab === 1 ? bitCard(s.region) : "")
+  );
 }
 const districtGates = [10, 0, 0, 0, 0, 150, 250, 400];
 const districtPerks = [
@@ -1991,8 +2175,13 @@ function surfaceUI() {
     ),
   );
   return (
-    line(n ? towns[n - 1] : "Dry valley", skyUI(), "line box") +
+    line(
+      text((n ? towns[n - 1] : "Dry valley") + helpLink()),
+      skyUI(),
+      "line box",
+    ) +
     map +
+    (n ? sanctuaryStrip(n) : "") +
     info +
     tabs(["Projects", "Irrigation", "Activities", "Wildlife"]) +
     body +
@@ -2313,7 +2502,9 @@ function gardenUI() {
   const controls = text(
     line(
       stage +
-        (on && !ready ? " • " + clock(G.cropDuration(s) - s.plantTime) : ""),
+        (on && !ready
+          ? " • " + clock((G.cropDuration(s) - s.plantTime) / G.gardenSpeed(s))
+          : ""),
       ready
         ? btn("collect", "Harvest both", "mint")
         : !on
@@ -2580,7 +2771,7 @@ function shrineUI() {
       row(
         "surface",
         "Keep",
-        "Surface, wildlife, gear, research, relics, gems and collections",
+        "Sanctuary, local bits, surface, gear, research, relics, gems and collections",
       ),
       row("drill", "Reset", "Depth, ore, bars, drills, tank and power"),
     ]) +
@@ -2651,9 +2842,17 @@ function guideUI() {
       rows(
         areas.map(([name], j) =>
           row(
-            iconFor(j * 5 + 3),
+            rockImage(j, 2),
             name,
-            s.claimed[j] ? "Guide complete" : "Find the first four types",
+            rangeText(j) +
+              "<br>" +
+              labels[raw(j)] +
+              " • " +
+              (s.claimed[j]
+                ? "Surveyed"
+                : j <= G.band(s)
+                  ? "Open"
+                  : "Gate " + G.gates[j - 1]),
             btn("biome:" + j, j <= G.band(s) ? "View" : "Locked"),
           ),
         ),
@@ -2668,20 +2867,12 @@ function guideUI() {
     "+10 fragments",
     "+1 Pearl",
   ];
-  const specimen = (i) =>
-    icon(
-      iconFor(i),
-      "filter:hue-rotate(" +
-        [0, 35, 330, 0, 278, 56, 91, 165, 315, 110, 215, 300, 12][
-          Math.floor(i / 5)
-        ] +
-        "deg)",
-    );
+  const specimen = (i) => rockImage(Math.floor(i / 5), i % 5);
   const spread = picture(
     "Minerals",
     272,
     453,
-    sel === 18 ? "" : '<span class="specimen">' + specimen(sel) + "</span>",
+    '<span class="specimen">' + specimen(sel) + "</span>",
   );
   return (
     sceneTitle("Field guide") +
@@ -2708,10 +2899,28 @@ function guideUI() {
         minerals[sel],
         btn("pin", s.pin === sel ? "Pinned" : "Pin", "ghost"),
       ) +
+        mini(
+          rangeText(b) +
+            " • " +
+            G.hardness(b, sel % 5, 0) +
+            (G.hardness(b, sel % 5, 0) === G.hardness(b, sel % 5, 2)
+              ? ""
+              : "–" + G.hardness(b, sel % 5, 2)) +
+            " HP • " +
+            (sel % 5 === 2 && b
+              ? "Drops " + labels[raw(b)] + ". Gold + gives one extra."
+              : sel % 5 === 4
+                ? "Rare • Chance of gems and map pieces."
+                : "Stone and collection rewards."),
+        ) +
+        mini(
+          "Pin to guide drills. Find the first four minerals for 3 samples.",
+        ) +
         line("Mined", fmt(n) + " / " + fmt(next)) +
         bar(n, next),
       "box",
     ) +
+    btn("visit:" + b, b === s.region ? "Back to mine" : "Travel here", "wide") +
     req
       .map((r, j) =>
         line(
@@ -2721,7 +2930,7 @@ function guideUI() {
         ),
       )
       .join("") +
-    btn("visit:" + b, b === s.region ? "Back to mine" : "Travel here", "wide")
+    bitCard(b)
   );
 }
 const views = {
@@ -2775,7 +2984,13 @@ function render() {
     target.classList.toggle("artLoading", !atlas(page).complete);
     activityArt(board, s, page, cell);
   }
-  if (dialog.open && modal !== "backup" && modal !== "load") showDialog();
+  if (
+    dialog.open &&
+    modal !== "backup" &&
+    modal !== "load" &&
+    modal !== "nickname"
+  )
+    showDialog();
   $("#app").classList.toggle("quiet", !s.motion);
   dirty = false;
 }
@@ -2786,7 +3001,28 @@ function showDialog() {
     t = G.tank(s),
     a = areas[G.band(s)];
   const pair = (n, v) => line(n, text(v, "green"), "line box");
-  if (modal === "seedPicker") {
+  if (modal === "localBit") {
+    h = areas[s.region][0];
+    body =
+      shaftInfo(s.region) +
+      bitCard(s.region) +
+      btn("depth", "Check gate costs", "wide ghost");
+  } else if (modal === "sanctuary") {
+    h = "Sanctuary";
+    body = sanctuary(s, G.town(s), sanTab, petId, sanMsg);
+  } else if (modal === "nickname") {
+    h = "Name your friend";
+    body =
+      caption(
+        W.species[petId][0] +
+          " • Up to 14 letters, numbers, spaces or hyphens. Clear to reset.",
+      ) +
+      '<input id="petName" aria-label="Companion name" maxlength="14" value="' +
+      String.fromCharCode(...s.san.names[petId]) +
+      '">' +
+      btn("keepName", "Save name", "wide mint") +
+      btn("pet:" + petId, "Cancel", "wide ghost");
+  } else if (modal === "seedPicker") {
     h = "Choose seeds";
     body = seedPicker();
   } else if (modal === "gardenHelp") {
@@ -2890,6 +3126,13 @@ function showDialog() {
     let can = G.canGate(s);
     body =
       caption(areas[G.band(s)][0]) +
+      (s.region !== G.band(s)
+        ? note(
+            "Visiting " +
+              areas[s.region][0] +
+              ". Return to the current shaft to advance.",
+          ) + btn("visit:" + G.band(s), "Return to shaft", "wide mint")
+        : "") +
       (s.record < 10
         ? note(
             "Mine through depth 10 and fill the tank. Sending 60 L restores the spring and starts a permanent drill.",
@@ -2950,6 +3193,8 @@ function showDialog() {
             "wide mint",
           )
         : btn("close", "Keep mining", "wide ghost")) +
+      shaftInfo(G.band(s)) +
+      bitCard(G.band(s)) +
       btn("guide", "Field guide & travel", "wide ghost");
   } else if (modal === "release") {
     h = "Release water";
@@ -2957,7 +3202,7 @@ function showDialog() {
   } else if (modal === "settings") {
     h = "Aquifer";
     body =
-      caption("Water Miner • 0.7 • Local save") +
+      caption("Water Miner • 0.8 • Local save") +
       btn("welcome", "Replay onboarding", "wide mint") +
       btn("goals", "Goals, medals & tips", "wide ghost") +
       btn("living", "Discoveries & events", "wide ghost") +
@@ -2992,18 +3237,109 @@ function showDialog() {
       btn("reset", "New game", "wide ghost");
   } else if (modal === "help") {
     h = "How to play";
-    body = [
-      "Tap a block or hold and slide. Cyan cracks release water. Spend 8 stone on your first tip.",
-      "Your first drill costs 30 stone and 10 L. The free Drift Chest arrives after five drill breaks.",
-      "Break enough tiles to descend. Tap the depth at the top to see your next gate. A full tank opens the way once the requirements are met.",
-      "At 50% and 75% the bottom rows flood. Break six rocks in one submerged spot to grow a shell. Release water below it to harvest.",
-      "Gate 10 restores the spring. Open Surface and choose Activities. Use the small chest in Mine to jump to activities and boosts.",
-      "Tap Maps under your resources. Five pieces open a cavern. Check Finds for salvage and Daily for contracts. Reward chests never use one of your six free slots.",
-      "After gate 25, smelt four ore into a bar. Upgrade tools in Forge. Earlier minerals are available through the book beside your depth.",
-      "Automatic jobs continue when you leave. Unfamiliar gates wait for you. Export your save before switching devices.",
-    ]
-      .map((p) => "<p>" + p + "</p>")
-      .join("");
+    const topics = [
+      [
+        "Mine",
+        "Mining and floors",
+        "Hold and slide across rocks. Start with cyan seams for water, then spend 8 stone on a tip. A drill costs 30 stone and 10 L. Fill the survey bar to descend. The top counter shows your floor inside this biome. Tap the title for gate costs, local ore and a permanent bit.",
+      ],
+      [
+        "Water",
+        "Water and pressure",
+        "A quarter tank speeds drills. At half, wet rocks in the flooded row give extra water. At three quarters a second row floods and rare minerals are more likely. Fill the tank and finish the survey to open a gate. Releasing water below shells collects them.",
+      ],
+      [
+        "Guide",
+        "Minerals and travel",
+        "The book beside your floor lists five minerals per biome. Pin one to focus drills. Mining milestones pay rewards and the first four finds grant 3 samples. Return to older regions for materials. Only your deepest region advances the survey.",
+      ],
+      [
+        "Tools",
+        "Tools, drills and skills",
+        "Tools improve manual hits. Drills work while you are away. Use the Water tab for tank capacity, pumps and shell upgrades. Tap Skill from depth 15 for timed abilities. A local bit adds 25% damage to both pick and drills in one biome.",
+      ],
+      [
+        "Forge",
+        "Forge and gates",
+        "After gate 25, queue four ore per bar. Copper and iron tool grades triple base damage in sequence. Below gate 100, spend local materials and gems on deeper tools. Gate 75 needs a pump, gate 100 a turbine. Tap the biome name to check before spending.",
+      ],
+      [
+        "Surface",
+        "Surface restoration",
+        "Gate 10 delivers water for a permanent drill. Lifetime deliveries unlock districts. Spend the separate pool safely on irrigation, homes and optional boosts. The first project per district is free. Meadow orders turn 25 L into a bundle every two minutes for more projects.",
+      ],
+      [
+        "Friends",
+        "Sanctuary and companions",
+        "On Surface tap a yellow !, then feed a friend for 10 L. Hearts mean requests, parcels mean gifts. Use Friends to revisit recorded animals any time. Homes speed gifts. Activate a Friendly animal at Lv 2 for its bonus. Tap a sparkle for loot.",
+      ],
+      [
+        "River",
+        "River expeditions",
+        "Your boat repeats trips from the Spring. Tap buoys to save time. Notes buy boat upgrades and equipment. Choose the banks for relic salvage or the deeper route for samples. Changing routes resets voyage progress.",
+      ],
+      [
+        "Gardens",
+        "Water gardens",
+        "Meadow grows two beds together. Pick seeds by tapping a bed. Blue pipes to both beds enable hybrid breeding. Each harvest gives scrap for gear. Auto harvest replants even offline. Turn it off to pick ripe flowers yourself.",
+      ],
+      [
+        "Fossils",
+        "Fossil workshop",
+        "Restore Pond and open gate 50. Excavate the slab or wait 15 minutes for an automatic dig. Spend rubbings on clues. Complete a skeleton for a permanent exhibit bonus. Three duplicates fill a missing piece.",
+      ],
+      [
+        "Lab",
+        "Research",
+        "Open gate 50. Spend samples on a branch in order. Each node shows the permanent benefit before you buy. Earn more samples from mineral collections, the survey pier and expeditions.",
+      ],
+      [
+        "Relics",
+        "Relics and sets",
+        "After gate 50, equip relics for passive bonuses. Collect fragments from rare minerals, geodes and salvage. Craft with 10 fragments, then improve your relics. Find all three in a set and equip two for extra water.",
+      ],
+      [
+        "Gear",
+        "Gear and merchant",
+        "Your first chest or gate 10 grants a pick. Open Gear to equip, craft from scrap, salvage spares or choose an away loadout. Collect sets for bonuses. Trade opens at Meadow, with new stock every six hours. Mastery parts apply automatically.",
+      ],
+      [
+        "Maps",
+        "Maps, daily jobs and chests",
+        "Five map pieces buy a cavern trip. Win for gear and a chest. Each first clear adds 1% water. Check Finds for discoveries and Daily for contracts. Tap the chest beside shop tabs for stored boosts. Six Drift Chests can wait, plus separate reward chests.",
+      ],
+      [
+        "Events",
+        "Events, buffs and goals",
+        "Tap an icon under your resources for its timer and effect. In Mine, tap Events for underground discoveries and random bonuses. Start a site when ready. Goals pay milestone rewards and medals add permanent stats.",
+      ],
+      [
+        "Shrine",
+        "Great Flood",
+        "Gate 100 earns Pearls. The shrine previews the reset and permanent upgrades. Your shaft, ordinary tools and ore reset. Your sanctuary, gear, local bits, research and collections carry over.",
+      ],
+      [
+        "Away",
+        "Offline progress and saves",
+        "Drills and background activities run up to your offline limit. Drills park at a funded gate after 20 minutes. Check Buffs → Mastery for your cap. Settings lets you export a save before moving devices.",
+      ],
+    ];
+    body = text(
+      topics
+        .sort((a, b) => Number(b[0] === page) - Number(a[0] === page))
+        .map(
+          ([id, title, tip]) =>
+            "<details " +
+            (id === page ? "open" : "") +
+            "><summary>" +
+            title +
+            "</summary>" +
+            mini(tip) +
+            "</details>",
+        )
+        .join(""),
+      "manual",
+    );
   } else if (modal === "backup" || modal === "load") {
     h = modal === "load" ? "Import save" : "Export save";
     body =
@@ -3153,7 +3489,7 @@ function showDialog() {
       note("Reset this shaft permanently?") +
       pair("Pearls earned", "+" + s.earned) +
       caption(
-        "Keeps maps, caverns, gear, surface, activities, gems, discoveries, research, relics and boosts. Resets depth, tools, tank, forge, ore and stone.",
+        "Keeps sanctuary, local bits, maps, caverns, gear, surface, activities, gems, discoveries, research, relics and boosts. Resets depth, tools, tank, forge, ore and stone.",
       ) +
       btn("close", "Keep exploring", "wide ghost") +
       btn("flood", "Flood the mine", "wide danger");
@@ -3260,7 +3596,11 @@ function notifyHit(e) {
     toast(minerals[e.id] + " found!", 1250);
     chime();
   } else if (e.up && page === "Mine") {
-    toast("Depth " + s.depth, 900);
+    const { floor, layer } = G.floorInfo(s);
+    toast(
+      G.layerNames[layer] + " layer • Floor " + floor + " • Depth " + s.depth,
+      1200,
+    );
     chime();
   }
   if (e.prize) {
@@ -3626,7 +3966,108 @@ function run(str) {
       break;
     case "wildlife":
       go("Surface");
-      tab = 3;
+      if (G.town(s)) openSan();
+      break;
+    case "sanTab":
+      openSan(i);
+      break;
+    case "house":
+      openSan(1, i);
+      break;
+    case "pet":
+      openSan(0, i);
+      break;
+    case "petName":
+      petId = i;
+      pop("nickname");
+      break;
+    case "keepName":
+      if (!S.rename(s, petId, $("#petName").value))
+        return toast("Use letters A-Z, numbers, spaces or hyphens.");
+      openSan(0, petId, "Saved");
+      break;
+    case "discover":
+      findOnMap();
+      break;
+    case "allGifts": {
+      const result = S.collectAll(s);
+      if (result) {
+        chime();
+        openSan(0, -1, result);
+      }
+      break;
+    }
+    case "petSkill": {
+      const ok = S.skill(s, i, G);
+      if (ok) chime();
+      openSan(
+        0,
+        i,
+        ok
+          ? S.skills[i]
+          : s.san.charge[i] < S.recharge
+            ? "Still charging"
+            : i === 6
+              ? "Launch a boat first"
+              : "Rested credit is full",
+      );
+      break;
+    }
+    case "gift": {
+      const result = S.collect(s, i);
+      if (result) {
+        chime();
+        openSan(0, i, "Collected • " + result);
+      }
+      break;
+    }
+    case "job":
+    case "feed": {
+      const old = S.rank(s, i);
+      if (S.give(s, i, a === "job")) {
+        chime();
+        openSan(
+          0,
+          i,
+          (S.rank(s, i) > old ? S.stages[old] + "! " : "") +
+            (a === "job"
+              ? "Request complete • +2 scrap"
+              : "Fed " + S.name(s, i)),
+        );
+      } else
+        openSan(
+          0,
+          i,
+          a === "job"
+            ? "Check the timer and materials below."
+            : "Need 10 L and a ready snack timer.",
+        );
+      break;
+    }
+    case "team":
+      if (!S.toggle(s, G.town(s), i))
+        openSan(0, i, "Need a free slot • Unlock at Lv 2, 10 and 20.");
+      else
+        openSan(
+          0,
+          i,
+          S.team(s, i) ? "Added • " + S.name(s, i) : "Companion removed",
+        );
+      break;
+    case "buildHome": {
+      const done = S.build(s, G.town(s), i);
+      if (done) chime();
+      openSan(
+        1,
+        i,
+        done
+          ? S.homes[i][0] + " level " + s.san.homes[i]
+          : "Check your pool and material totals.",
+      );
+      break;
+    }
+    case "flow":
+      if (S.setFlow(s, G.town(s), i, j)) sanMsg = "";
       break;
     case "spot":
       sight(i);
@@ -4005,6 +4446,20 @@ function run(str) {
     case "pin":
       s.pin = sel === s.pin ? -1 : sel;
       break;
+    case "localBit":
+      pop("localBit");
+      break;
+    case "mineral":
+      go("Guide");
+      sel = i;
+      break;
+    case "fit": {
+      const { cost, key, name } = G.bit(s, i);
+      if (!G.fit(s, i)) return toast("Need " + cost + " " + labels[key]);
+      chime();
+      toast(name + " fitted • Permanent +25% damage here");
+      break;
+    }
     case "visit":
       if (i > G.band(s)) return toast("Area still locked");
       if (s.region !== i) G.newZone(s, i);
@@ -4133,6 +4588,8 @@ function parseSave(data) {
   const dataSave = W.migrate(L.migrate(J.migrate(JSON.parse(data))));
   const v = E.migrate(T.migrate(dataSave, Math.min(Date.now(), dataSave.at))),
     base = G.fresh();
+  S.migrate(v);
+  v.bits ??= 0;
   if (
     !v ||
     v.version !== 1 ||
@@ -4158,6 +4615,10 @@ function parseSave(data) {
     !L.valid(v.living) ||
     !W.valid(v.world) ||
     !T.valid(v) ||
+    !S.valid(v, G.town(v)) ||
+    !Number.isInteger(v.bits) ||
+    v.bits < 0 ||
+    v.bits >= 8192 ||
     !E.valid(v)
   )
     throw Error();
@@ -4276,6 +4737,12 @@ function awayReport(sec, span, r, old, stats, ranks, limit) {
     .filter(Boolean);
   const stock = changes(stats);
   const next = [
+    S.giftCount(s) &&
+      btn(
+        "sanTab:0",
+        "Sanctuary • " + S.giftCount(s) + " gifts saved",
+        "wide mint",
+      ),
     T.waiting(s) &&
       btn(
         "huntTab:1",
