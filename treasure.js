@@ -1,4 +1,5 @@
-import * as E from "./equipment.js";
+import * as F from "./flood.js";
+import * as E from "./equipment.js?v=0.9.0";
 // Treasure rolls never consume the rock, equipment or event random streams.
 
 const zeros = (n) => Array(n).fill(0);
@@ -30,11 +31,13 @@ export function tier(s) {
   while (i >= 0 && !s.treasure.bonus[i]) i--;
   return i < 0 ? (s.treasure.tiers[0] ?? 0) : i;
 }
+export const ironBoost = (s) => (F.has(s, 49) ? 60 : F.bless(s, 7));
 export function drift(s, b) {
-  if (s.chests.length >= 6) return;
+  if (s.chests.length >= F.chestCap(s)) return;
   const t = s.treasure,
     r = roll(t, 100);
   let k = r < 60 ? 0 : r < 85 ? 1 : r < 95 ? 2 : r < 99 ? 3 : 4;
+  if (r >= 60 - ironBoost(s)) k = Math.max(1, k);
   if (t.dry >= 9) k = Math.max(k, 2);
   if (t.luck >= 79) k = 4;
   t.dry = k >= 2 ? 0 : t.dry + 1;
@@ -129,12 +132,18 @@ export function rare(s) {
   if (t.rare < 5 && !roll(t, 35)) {
     t.rare++;
     t.pieces++;
+    if (F.has(s, 45) && t.rare < 5 && !roll(t, 5)) {
+      t.rare++;
+      t.pieces++;
+    }
   }
 }
+export const searchOdds = (s, i) =>
+  Math.max(1, Math.round(sources[i][4] / (1 + F.bless(s, 6) / 100)));
 export function search(s, i) {
   const t = s.treasure;
   if (t.waiting[i]) return;
-  const n = sources[i][4];
+  const n = searchOdds(s, i);
   if (++t.misses[i] < (i === 0 && !t.firstFind ? 85 : 2 * n) && roll(t, n))
     return;
   if (i === 0) t.firstFind = true;
@@ -751,7 +760,7 @@ export function valid(s) {
     !array(t.offers, 2, 5) ||
     t.offers[0] === t.offers[1] ||
     !array(t.tiers, s.chests.length, 4) ||
-    s.chests.length > 6 ||
+    s.chests.length > F.chestCap(s) ||
     !s.chests.every((x) => int(x, 12)) ||
     ![t.first, t.firstFind, t.swapped].every((x) => typeof x === "boolean") ||
     !Number.isFinite(t.minute) ||

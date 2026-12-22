@@ -1,3 +1,4 @@
+import * as F from "./flood.js";
 import * as W from "./world.js";
 import { labels, fmt, routes } from "./data.js";
 
@@ -55,6 +56,7 @@ export const skills = [
   "Scout • Find a complete treasure map",
   "Tailwind • 3 minutes of +10% drill speed",
 ];
+export const chargeRate = (s) => 1 + 0.15 * F.has(s, 38);
 export const recharge = 14400;
 export function skill(s, i, game) {
   const v = s.san;
@@ -153,7 +155,8 @@ export function progress(s, n) {
   return {
     xp,
     level,
-    slots: level >= 20 ? 3 : level >= 10 ? 2 : level >= 2 ? 1 : 0,
+    slots:
+      level >= 20 ? 3 + F.has(s, 39) : level >= 10 ? 2 : level >= 2 ? 1 : 0,
   };
 }
 export const team = (s, i) => s.san.team.includes(i);
@@ -217,7 +220,13 @@ export const capacity = (s, i) =>
   2 + Math.floor(s.san.homes[residents[i][0]] / 2);
 export const pace = (s, n) => Math.floor(progress(s, n).level / 5) * 0.02;
 export const rate = (s, i, boost = 0) =>
-  1 + boost + 0.12 * s.san.homes[residents[i][0]] + 0.15 * s.san.paid[1];
+  1 +
+  boost +
+  0.1 * F.has(s, 32) +
+  F.bless(s, 4) / 100 +
+  (s.floods >= 15 ? 0.15 : 0) +
+  0.12 * s.san.homes[residents[i][0]] +
+  0.15 * s.san.paid[1];
 export const interval = 7200;
 export const giftCount = (s) => s.san.gifts.reduce((a, b) => a + b, 0);
 export const flowCost = (s) =>
@@ -259,7 +268,7 @@ export function tick(s, n, dt) {
     v.feed[i] = Math.max(0, v.feed[i] - dt);
     v.wait[i] = Math.max(0, v.wait[i] - dt);
     if (v.friend[i] >= 95 && team(s, i))
-      v.charge[i] = Math.min(recharge, v.charge[i] + dt);
+      v.charge[i] = Math.min(recharge, v.charge[i] + dt * chargeRate(s));
     if (v.friend[i] < 10 || v.gifts[i] >= capacity(s, i)) continue;
     boost ??= pace(s, n);
     v.ticks[i] += dt * rate(s, i, boost);

@@ -1,26 +1,27 @@
-import * as S from "./sanctuary.js";
-import { sanctuaryUI } from "./sanctuary-ui.js";
+import * as F from "./flood.js";
+import { shrine as floodUI } from "./flood-ui.js";
+import { landscapeShrine, floodScene } from "./flood-art.js";
+import * as S from "./sanctuary.js?v=0.9.0";
+import { sanctuaryUI } from "./sanctuary-ui.js?v=0.9.0";
 import { specimen as rockImage } from "./strata.js";
-import * as E from "./equipment.js";
+import * as E from "./equipment.js?v=0.9.0";
 import {
   equipmentUI,
   info as gearInfo,
   trait,
   describe,
   sprite as gearSprite,
-} from "./gear-ui.js";
-import * as T from "./treasure.js?v=0.8.0";
-import { treasureUI, lootText } from "./treasure-ui.js?v=0.8.0";
+} from "./gear-ui.js?v=0.9.0";
+import * as T from "./treasure.js?v=0.9.0";
+import { treasureUI, lootText } from "./treasure-ui.js?v=0.9.0";
 import * as W from "./world.js";
-import { landscape } from "./valley.js?v=0.8.0";
+import { landscape } from "./valley.js?v=0.9.0";
 import { playClip, silence } from "./clips.js";
 import * as L from "./living.js";
 import * as J from "./journal.js";
 import {
   areas,
   shop,
-  paths,
-  pearlTree,
   research,
   branches,
   projects,
@@ -39,8 +40,8 @@ import {
   fmt,
   clock,
   raw,
-} from "./data.js?v=0.8.0";
-import * as G from "./game.js?v=0.8.0";
+} from "./data.js?v=0.9.0";
+import * as G from "./game.js?v=0.9.0";
 import {
   icon,
   crop,
@@ -48,7 +49,7 @@ import {
   atlas,
   mineScreen,
   activityArt,
-} from "./art.js?v=0.8.0";
+} from "./art.js?v=0.9.0";
 const $ = (q) => document.querySelector(q);
 const hud = $("#hud"),
   panel = $("#panel"),
@@ -70,7 +71,6 @@ let s = G.fresh(),
   dirty = true;
 let page = "Mine",
   tab = 0,
-  group = 0,
   sel = 0,
   cell = 11,
   modal = "",
@@ -297,7 +297,6 @@ function go(to) {
   modal = "";
   page = to;
   tab = 0;
-  group = 0;
   sel = 0;
   cell = to === "Fossils" ? 15 : 11;
   if (page === "Guide") sel = s.region * 5;
@@ -305,8 +304,13 @@ function go(to) {
   if (page === "Surface") sel = Math.min(7, Math.max(0, G.town(s) - 1));
   if (page === "Lab") sel = Math.min(3, s.lab[0]);
   if (page === "Shrine") {
-    tab = s.earned ? 0 : 1;
-    sel = Math.min(3, s.paths[0]);
+    Object.assign(shrine.ui, {
+      tab: 0,
+      sub: 0,
+      branch: 0,
+      sel: 0,
+      plan: F.blank(),
+    });
   }
   panel.scrollTop = 0;
   on();
@@ -493,6 +497,42 @@ function activeBuffs() {
   function add(name, description, tag, img) {
     list.push({ name, description, tag, img });
   }
+  if (s.flood.trial >= 0)
+    add(
+      F.phase(s),
+      F.trials[s.flood.trial][1] +
+        (F.active(s, 6) && !F.challengeDone(s)
+          ? " • " +
+            clock(Math.max(0, F.limits[s.flood.tier] - s.flood.elapsed)) +
+            " left"
+          : "") +
+        " • See Pearl shrine",
+      F.challengeDone(s) ? "Won" : "Gate " + F.targets[s.flood.tier],
+      "pearls",
+    );
+  for (const i of s.flood.chosen) {
+    const [name, stat, , img] = F.blessings[i];
+    add(
+      name,
+      "+" + F.bless(s, i) + (i === 7 ? " " : "% ") + stat,
+      "This run",
+      img,
+    );
+  }
+  if (s.flood.mod)
+    add(
+      "Biome blessing",
+      F.mods[s.flood.mod],
+      F.mod(s, s.flood.mod) ? "Active" : "Dormant",
+      "leaf",
+    );
+  if (F.stars(s))
+    add(
+      areas[s.region][0],
+      "See Shrine → Records → Mastery for permanent local bonuses.",
+      F.stars(s) + " ★",
+      "pearls",
+    );
   if (s.left > 0) {
     const [name, desc, img] = rewards[s.timed];
     add(
@@ -574,39 +614,41 @@ function activeBuffs() {
   if (G.rowsUnder(s))
     add(
       "Submerged",
-      50 + E.bonus(s, 3) + "% more water in flooded rows",
+      50 + E.bonus(s, 3) + 15 * F.has(s, 16) + "% more water in flooded rows",
       G.rowsUnder(s) + (G.rowsUnder(s) === 1 ? " row" : " rows"),
       "shell",
     );
   if (s.water >= s.cap * 0.75)
     add("Deep water", "50% more rare mineral spawns", "75%+", "gem");
   for (let i of s.equip) add(relics[i][0], relics[i][1], "Equipped", "relics");
-  for (const i of E.kit(s))
-    if (i >= 0)
-      add(
-        E.name(i),
-        describe(s, i) +
-          " • " +
-          trait(s, i) +
-          (E.special(i) ? " • " + E.special(i) : ""),
-        "Equipped",
-        i,
-      );
-  E.families.forEach((family, f) => {
-    const worn = E.setBonus(E.suited(s, f)),
-      permanent = Number(E.collected(s, f) === 8);
-    if (worn + permanent)
-      add(
-        family + " set",
-        "+" +
-          (worn + permanent) +
-          "% " +
-          E.stats[E.familyStat[f]] +
-          (permanent ? " • Includes +1% collection bonus" : ""),
-        worn ? E.suited(s, f) + " worn" : "Collected",
-        "gear",
-      );
-  });
+  if (!F.active(s, 7))
+    for (const i of E.kit(s))
+      if (i >= 0)
+        add(
+          E.name(i),
+          describe(s, i) +
+            " • " +
+            trait(s, i) +
+            (E.special(i) ? " • " + E.special(i) : ""),
+          "Equipped",
+          i,
+        );
+  if (!F.active(s, 7))
+    E.families.forEach((family, f) => {
+      const worn = E.setBonus(E.suited(s, f)),
+        permanent = Number(E.collected(s, f) === 8);
+      if (worn + permanent)
+        add(
+          family + " set",
+          "+" +
+            (worn + permanent) +
+            "% " +
+            E.stats[E.familyStat[f]] +
+            (permanent ? " • Includes +1% collection bonus" : ""),
+          worn ? E.suited(s, f) + " worn" : "Collected",
+          "gear",
+        );
+    });
   S.residents.forEach(([, stat], i) => {
     const v = S.effect(s, i);
     if (v)
@@ -699,6 +741,9 @@ function buffsUI() {
           "h base + " +
           (w.ranks[W.TIME] - w.inherited) +
           "h found" +
+          (F.has(s, 52)
+            ? " + " + (1 + 2 * F.has(s, 58)) + "h from Pearls"
+            : "") +
           (w.inherited ? " + " + w.inherited + "h carried over" : ""),
       ) +
       W.drops
@@ -765,6 +810,21 @@ function buffsUI() {
         ["Rare minerals", mult(G.rareMultiplier(s))],
         ["Forge speed", mult(G.forgeRate(s))],
         ["Boat speed", mult(G.boatSpeed(s))],
+        [
+          "Flood pick",
+          "+" +
+            (12 * F.has(s, 4) +
+              F.trialBuff(s, 2) +
+              F.trialBuff(s, 1) +
+              (F.stars(s) ? 5 : 0)) +
+            "%",
+        ],
+        [
+          "Flood drills",
+          "+" +
+            (10 * F.has(s, 5) + F.trialBuff(s, 1) + (F.stars(s) ? 5 : 0)) +
+            "% damage",
+        ],
         ["Medal damage", "+" + s.journal.power * 0.5 + "%"],
         ["Cavern water", "+" + T.mastery(s) + "%"],
         ["Pick edge", "+" + W.effect(s, W.PICK) + "%"],
@@ -856,7 +916,8 @@ valleyCanvas.onclick = (e) => {
     y = ((e.clientY - bounds.top) * 166) / bounds.height;
   const i = valley.hit(x, y);
   enableAudio();
-  if (i === 30) findOnMap();
+  if (i === 31) go("Shrine");
+  else if (i === 30) findOnMap();
   else if (i >= 20) {
     openSan(1, i - 20);
     save();
@@ -989,7 +1050,7 @@ function waterSteps() {
     [
       50,
       "The bottom row floods. Wet rocks there give " +
-        (50 + E.bonus(s, 3)) +
+        (50 + E.bonus(s, 3) + 15 * F.has(s, 16)) +
         "% more water.",
     ],
     [
@@ -1045,7 +1106,7 @@ function waterGuide() {
     text(
       icon("shell") +
         " Break " +
-        (6 - s.u.jets) +
+        G.shellTarget(s) +
         " rocks in the same underwater spot to grow a shell. Lower the water below it to collect ore.",
       "copy",
     ) +
@@ -1140,13 +1201,22 @@ function releasePreview() {
               " L",
           )
         : "") +
-    (litres > 0
-      ? (G.canGate(s)
-          ? note(
-              "Your gate is ready. Releasing now means you’ll need to refill first.",
-            ) + btn("depth", "Open gate instead", "wide ghost")
-          : "") + btn("drain", "Send " + fmt(litres) + " L", "mint wide")
-      : note("Choose a lower level or collect more water.")) +
+    (F.active(s, 5) && !F.challengeDone(s)
+      ? mini(
+          "Conservationist • " +
+            (3 - s.flood.used) +
+            " manual releases left. Gates are free.",
+        )
+      : "") +
+    (!G.canRelease(s)
+      ? btn("go:Shrine", "Trial settings", "wide ghost")
+      : litres > 0
+        ? (G.canGate(s)
+            ? note(
+                "Your gate is ready. Releasing now means you’ll need to refill first.",
+              ) + btn("depth", "Open gate instead", "wide ghost")
+            : "") + btn("drain", "Send " + fmt(litres) + " L", "mint wide")
+        : note("Choose a lower level or collect more water.")) +
     btn("waterInfo", "How water works", "wide ghost")
   );
 }
@@ -1229,12 +1299,14 @@ function coach() {
     [
       50,
       "Bottom row flooded",
-      "Wet rocks below give " + (50 + E.bonus(s, 3)) + "% more water",
+      "Wet rocks below give " +
+        (50 + E.bonus(s, 3) + 15 * F.has(s, 16)) +
+        "% more water",
     ],
     [
       high,
       "Second row flooded",
-      "Break " + (6 - s.u.jets) + " rocks in one wet spot for a shell",
+      "Break " + G.shellTarget(s) + " rocks in one wet spot for a shell",
     ],
     [
       100,
@@ -1332,21 +1404,25 @@ function goal() {
   )
     return [
       "Grow a shell underwater",
-      "Break " + (6 - s.u.jets) + " rocks in one flooded spot",
+      "Break " + G.shellTarget(s) + " rocks in one flooded spot",
       "waterInfo",
     ];
   if (s.depth > 50 && s.grade === 1 && !s.queue.length)
     return [
       "Forge iron tools",
-      "12 iron bars • Triple base damage",
+      G.gradeCost(s, 1) + " iron bars • Triple base damage",
       "go:Forge",
     ];
   if (s.depth > 25 && s.grade === 0 && !s.queue.length)
     return [
       "Forge copper tools",
-      s.bar >= 8
+      s.bar >= G.gradeCost(s, 0)
         ? "Forge → Tools • Triple base damage"
-        : "Smelt 32 copper ore into 8 bars",
+        : "Smelt " +
+          4 * G.gradeCost(s, 0) +
+          " copper ore into " +
+          G.gradeCost(s, 0) +
+          " bars",
       "go:Forge",
     ];
   if (Number.isFinite(a[1]))
@@ -1539,7 +1615,7 @@ const unlocks = {
   ],
   100: [
     "The Great Flood",
-    "You can keep digging or trade this shaft for Pearls. The shrine shows what resets and what stays before you decide.",
+    "You earned 3 Pearls. Keep digging for more, or plan a Great Flood. Try Crank drill and Copper tools to speed up your next shaft. The valley stays restored.",
     "See the shrine",
     "go:Shrine",
     "Prestige",
@@ -1935,8 +2011,8 @@ function forgeUI() {
             : price(
                 "grade:" + i,
                 i ? "steel" : "bar",
-                i ? 12 : 8,
-                s.grade === i && (i ? s.steel >= 12 : s.bar >= 8),
+                G.gradeCost(s, i),
+                s.grade === i && (i ? s.steel : s.bar) >= G.gradeCost(s, i),
               ),
         ),
       ),
@@ -1955,7 +2031,7 @@ function forgeUI() {
             ),
           )
         : note("Queue ore in Smelt.")) +
-      (G.has(s, 4, 0)
+      (G.has(s, 4, 0) || F.has(s, 29)
         ? line(
             "Auto forge",
             toggler("toggle:autoForge", s.autoForge),
@@ -2163,7 +2239,12 @@ function surfaceUI() {
         "pearls",
         "Pearl shrine",
         s.record >= 100,
-        s.pearls + " pearls",
+        "Rank " +
+          s.floods +
+          " • " +
+          s.pearls +
+          " P" +
+          (s.earned ? " +" + F.summary(s).total : ""),
       ],
     ].map(([id, ic, a, open, b], i) =>
       row(
@@ -2728,7 +2809,7 @@ function fossilUI() {
       'Auto dig <div class="fill">' +
         bar(s.digTime, 900) +
         "</div>" +
-        clock((900 - s.digTime) / (s.living.event === L.AWAKEN ? 5 : 1)),
+        clock((900 - s.digTime) / G.digRate(s)),
       "meter",
     );
   if (tab === 1)
@@ -2762,66 +2843,192 @@ function fossilUI() {
     (s.record >= 50 ? body : lock("Open gate 50 to start a dig."))
   );
 }
+const shrine = floodUI({
+  line,
+  text,
+  btn,
+  action,
+  bar,
+  mini,
+  caption,
+  tabs,
+  icon,
+  sceneTitle,
+});
 function shrineUI() {
-  const d = pearlTree[group][sel];
-  let body =
-    picture("Prestige", 266, 679) +
-    summary("Depth " + s.depth, icon("pearls") + " +" + s.earned + " Pearls") +
-    rows([
-      row(
-        "surface",
-        "Keep",
-        "Sanctuary, local bits, surface, gear, research, relics, gems and collections",
-      ),
-      row("drill", "Reset", "Depth, ore, bars, drills, tank and power"),
-    ]) +
-    btn("review", "Review flood →", "wide");
-  if (tab)
-    body =
-      picture(
-        "Upgrades",
-        254,
-        176,
-        '<span class="balance">' + s.pearls + " Pearls</span>",
-      ) +
-      paths
-        .map(
-          (a, j) =>
-            text(a, "label copy") +
-            text(
-              pearlTree[j]
-                .map(([title], k) =>
-                  slot(
-                    "pearl:" + j + ":" + k,
-                    crop("Upgrades", 61 + 213 * k, 520 + 218 * j, 117, 101),
-                    group === j && sel === k,
-                    k < s.paths[j],
-                    k > s.paths[j],
-                    title,
-                  ),
-                )
-                .join(""),
-              "nodes track small",
-            ),
-        )
-        .join("") +
-      text(
-        row(
-          "",
-          d[0],
-          d[1],
-          btn(
-            "unlock",
-            sel < s.paths[group] ? "Owned" : 2 ** sel + " P • Unlock",
-          ),
-        ),
-        "desc stick",
-      );
-  return (
-    sceneTitle("Pearl shrine") +
-    tabs(["Great Flood", "Upgrades"]) +
-    (s.record >= 100 ? body : lock("Open gate 100 to unlock the Pearl shrine."))
-  );
+  return shrine.draw(s);
+}
+const templeCanvas = document.createElement("canvas");
+templeCanvas.width = 224;
+templeCanvas.height = 80;
+let ceremony = null,
+  lastShrine = 0;
+function animateShrine(now) {
+  const box = $("#floodTemple");
+  if (box) {
+    if (!box.contains(templeCanvas)) box.append(templeCanvas);
+    landscapeShrine(
+      templeCanvas.getContext("2d"),
+      s.floods,
+      s.motion ? now / 1000 : 0,
+    );
+  }
+  if (modal !== "ceremony" || !ceremony) return;
+  const elapsed = (now - ceremony.start) / 1000;
+  const stage =
+    elapsed < 1.6
+      ? 0
+      : elapsed < 3.8
+        ? 1
+        : elapsed < 5.7
+          ? 2
+          : elapsed < 7.6
+            ? 3
+            : 4;
+  if (stage !== ceremony.stage) {
+    ceremony.stage = stage;
+    if (stage === 4) {
+      chime();
+      pop("floodResult");
+      return;
+    }
+    tone(
+      [140, 180, 330, 520][stage],
+      0.8,
+      0.045,
+      "sine",
+      [70, 400, 660, 1040][stage],
+    );
+    $("#floodPhase").textContent = [
+      "Drills retract",
+      "Water fills the shaft",
+      "Pearls rise to the surface",
+      "The shrine awakens",
+    ][stage];
+  }
+  floodScene($("#floodFilm").getContext("2d"), s.floods, elapsed, ceremony);
+}
+function shrineAction(a, i) {
+  const ui = shrine.ui,
+    p = ui.plan;
+  switch (a) {
+    case "shTab":
+      ui.tab = i;
+      panel.scrollTop = 0;
+      break;
+    case "shSub":
+      ui.sub = i;
+      panel.scrollTop = 0;
+      break;
+    case "branch":
+      ui.branch = i;
+      ui.sel = 10 * i;
+      break;
+    case "node":
+      ui.sel = i;
+      break;
+    case "planNode":
+      if (
+        F.canAdd(s, p.cart, i) &&
+        F.spending(p) + F.cost(i) <= F.summary(s).total + s.pearls
+      ) {
+        p.cart.push(i);
+        chime();
+      } else toast("More Pearls needed");
+      break;
+    case "buyNode":
+      if (!p.cart.length && F.purchase(s, i)) {
+        chime();
+        toast("Unlocked " + F.nodes[i][0]);
+      }
+      break;
+    case "undo":
+      p.cart.pop();
+      p.camp = -1;
+      break;
+    case "clearTree":
+      p.cart = [];
+      p.camp = -1;
+      break;
+    case "bless":
+      if (p.chosen.includes(i)) p.chosen = p.chosen.filter((k) => k !== i);
+      else if (F.slots(s.floods + 1) === 1) p.chosen = [i];
+      else if (p.chosen.length < F.slots(s.floods + 1)) p.chosen.push(i);
+      else toast("Deselect a blessing first");
+      break;
+    case "redraw":
+      if (F.reroll(s)) {
+        p.chosen = p.chosen.filter((k) => F.offers(s).includes(k));
+        chime();
+      }
+      break;
+    case "lockBless":
+      F.pin(s, s.flood.pin === i ? -1 : i);
+      break;
+    case "camp":
+      p.camp = [1, 51, 101][i];
+      break;
+    case "modifier":
+      p.mod = i;
+      break;
+    case "trial":
+      p.trial = i;
+      p.tier = 0;
+      break;
+    case "difficulty":
+      if (F.allowed(s, p.trial, i)) p.tier = i;
+      else toast("Win " + F.tiers[i - 1] + " first");
+      break;
+    case "masterAuto":
+      s.flood.auto = 1 - s.flood.auto;
+      break;
+    case "quitTrial":
+      pop("quitTrial");
+      break;
+    case "abandon":
+      close();
+      if (G.abandon(s)) toast("Trial ended • Shaft progress kept");
+      break;
+    case "editPlan":
+      close();
+      ui.tab = 2;
+      panel.scrollTop = 0;
+      break;
+    case "flood": {
+      if (modal !== "review" || !F.validPlan(s, p)) {
+        toast("Review your choices before flooding");
+        break;
+      }
+      const previous = {
+        tiles: s.tiles,
+        region: s.region,
+        layer: G.floorInfo(s).layer,
+      };
+      const result = G.flood(s, p);
+      if (!result) break;
+      save();
+      go("Mine");
+      ceremony = {
+        ...previous,
+        result,
+        start: time(),
+        stage: -1,
+        gear: s.floods >= 5 ? E.name(s.gear.log[0][0]) : "",
+      };
+      lastGear = s.gear.total;
+      if (s.motion && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        pop("ceremony");
+        animateShrine(time());
+      } else {
+        chime();
+        pop("floodResult");
+      }
+      break;
+    }
+    default:
+      return false;
+  }
+  return true;
 }
 function guideUI() {
   const b = Math.floor(sel / 5),
@@ -2991,6 +3198,7 @@ function render() {
     modal !== "nickname"
   )
     showDialog();
+  if ($("#floodTemple")) animateShrine(time());
   $("#app").classList.toggle("quiet", !s.motion);
   dirty = false;
 }
@@ -3079,7 +3287,7 @@ function showDialog() {
       text(
         icon("water") +
           " Keep water for faster drills. At 50%, submerged rocks yield " +
-          (50 + E.bonus(s, 3)) +
+          (50 + E.bonus(s, 3) + 15 * F.has(s, 16)) +
           "% more water.",
         "copy",
       ) +
@@ -3126,6 +3334,28 @@ function showDialog() {
     let can = G.canGate(s);
     body =
       caption(areas[G.band(s)][0]) +
+      (G.band(s) >= 4 && F.next(s)
+        ? text(
+            line(
+              "Gate " + a[1] + " reward",
+              "+" + F.next(s).value + " Pearls",
+              "barrow gold",
+            ) +
+              mini(
+                (s.earned ? F.summary(s).total + " ready to bank. " : "") +
+                  "Claim by starting a new shaft at the Pearl shrine. Your valley stays restored.",
+              ) +
+              (s.record >= 100
+                ? btn("go:Shrine", "Preview Great Flood", "wide ghost")
+                : ""),
+            "box",
+          )
+        : "") +
+      (G.mapped(s)
+        ? mini(
+            "Known floors • 5× base survey credit. Shorter mapped surveys also speed up guaranteed water and ore.",
+          )
+        : "") +
       (s.region !== G.band(s)
         ? note(
             "Visiting " +
@@ -3202,7 +3432,7 @@ function showDialog() {
   } else if (modal === "settings") {
     h = "Aquifer";
     body =
-      caption("Water Miner • 0.8 • Local save") +
+      caption("Water Miner • 0.9 • Local save") +
       btn("welcome", "Replay onboarding", "wide mint") +
       btn("goals", "Goals, medals & tips", "wide ghost") +
       btn("living", "Discoveries & events", "wide ghost") +
@@ -3316,7 +3546,7 @@ function showDialog() {
       [
         "Shrine",
         "Great Flood",
-        "Gate 100 earns Pearls. The shrine previews the reset and permanent upgrades. Your shaft, ordinary tools and ore reset. Your sanctuary, gear, local bits, research and collections carry over.",
+        "Open gate 100 for 3 Pearls, or gate 150 if you started at depth 101. One flood earns one rank. Plan upgrades in Tree, then choose blessings and challenges in Next run. Review before committing. Records shows the next rank and biome mastery. Your shaft, ordinary tools and ore reset. Your sanctuary, gear, local bits, research and collections carry over.",
       ],
       [
         "Away",
@@ -3374,10 +3604,12 @@ function showDialog() {
           "Drift Chest" +
             (T.bonusCount(s) ? " + " + T.bonusCount(s) + " rewards" : ""),
           s.chests.length +
-            "/6 • " +
+            "/" +
+            F.chestCap(s) +
+            " • " +
             (!s.chestStarted
               ? "Build a drill"
-              : s.chests.length >= 6
+              : s.chests.length >= F.chestCap(s)
                 ? "Full"
                 : clock(1200 - s.chestTime)),
           btn("chest", "Open"),
@@ -3403,7 +3635,12 @@ function showDialog() {
         row(
           "pearls",
           "Pearl shrine",
-          s.pearls + " pearls",
+          "Rank " +
+            s.floods +
+            " • " +
+            s.pearls +
+            " P" +
+            (s.earned ? " +" + F.summary(s).total : ""),
           btn("go:Shrine", "Visit"),
         ),
       ]) +
@@ -3420,7 +3657,11 @@ function showDialog() {
           "Break a 3 × 3 area",
           btn(
             "bomb",
-            s.depth < 15 ? "D.15" : s.blast > 0 ? clock(s.blast) : "Aim",
+            s.depth < 15
+              ? "D.15"
+              : s.blast > 0
+                ? clock(s.blast / G.skillRate(s, 54))
+                : "Aim",
           ),
         ),
         row(
@@ -3431,7 +3672,11 @@ function showDialog() {
             " L",
           btn(
             "hydro",
-            s.depth < 35 ? "D.35" : s.hydro ? clock(s.hydro) : "Fire",
+            s.depth < 35
+              ? "D.35"
+              : s.hydro
+                ? clock(s.hydro / G.skillRate(s, 56))
+                : "Fire",
           ),
         ),
         row(
@@ -3485,14 +3730,46 @@ function showDialog() {
     body = beltUI() + btn("close", "Back to mine", "wide ghost");
   } else if (modal === "review") {
     h = "The Great Flood";
+    body = shrine.review(s);
+  } else if (modal === "quitTrial") {
+    h = "Abandon challenge?";
     body =
-      note("Reset this shaft permanently?") +
-      pair("Pearls earned", "+" + s.earned) +
       caption(
-        "Keeps sanctuary, local bits, maps, caverns, gear, surface, activities, gems, discoveries, research, relics and boosts. Resets depth, tools, tank, forge, ore and stone.",
+        "Remove the restriction immediately. Keep the shaft and its rewards, but forfeit this challenge’s bonus and medal.",
       ) +
-      btn("close", "Keep exploring", "wide ghost") +
-      btn("flood", "Flood the mine", "wide danger");
+      btn("close", "Keep trying", "wide mint") +
+      btn("abandon", "Abandon challenge", "wide danger");
+  } else if (modal === "ceremony") {
+    h = "The Great Flood";
+    body =
+      '<canvas width="224" height="190" id="floodFilm" aria-hidden="true"></canvas><div id="floodPhase" class="center gold"></div>' +
+      btn("skipFlood", "Skip ceremony", "wide ghost");
+  } else if (modal === "floodResult") {
+    const earned = ceremony.result,
+      milestone = F.milestones.find(([k]) => k === s.floods);
+    h = "Flood Rank " + s.floods;
+    body =
+      '<div id="floodTemple"></div>' +
+      text(
+        (milestone
+          ? text(milestone[1], "gold") + mini(milestone[2])
+          : "A new shaft") +
+          line("+" + earned[1] + " Pearls", s.pearls + " saved") +
+          mini(
+            (earned[7]
+              ? F.trials[earned[5]][0] + " • " + F.tiers[earned[6]] + " won<br>"
+              : "") +
+              (ceremony.gear ? "Gear • " + ceremony.gear + "<br>" : "") +
+              "Start at depth " +
+              s.flood.start +
+              " • " +
+              F.phase(s),
+          ) +
+          mini(s.flood.chosen.map((i) => F.blessings[i][0]).join(" + ")),
+        "box",
+      ) +
+      btn("close", "Start mining", "wide mint") +
+      btn("go:Shrine", "Visit shrine", "wide ghost");
   } else if (modal === "away") {
     h = "Welcome back";
     body = report + btn("close", "Continue", "wide mint");
@@ -3545,6 +3822,10 @@ function beltUI() {
 }
 function notifyHit(e) {
   mine.impact(e, s);
+  if (e.ancient) {
+    chime();
+    toast("Ancient seam • +1 Pearl at your next flood", 3200);
+  } else if (e.quake) toast("Seismic mining • Board damaged");
   if (e.crit) tone(295, 0.12, 0.052, "sawtooth", 49);
   if (e.burst) tone(235, 0.26, 0.042, "sine", 1350);
   if (e.cascade)
@@ -3789,6 +4070,7 @@ function run(str) {
     j = +val;
   on();
   tone(395, 0.055, 0.012, "square", 435);
+  if (page === "Shrine" && shrineAction(a, i)) return;
   if (
     modal === "equipment" &&
     [
@@ -4198,8 +4480,20 @@ function run(str) {
       go("Mine");
       save();
       chime();
-      toast(G.town(s) > prev ? towns[prev] + " restored!" : areas[s.region][0]);
-      if (s.depth === 11) {
+      toast(
+        G.town(s) > prev
+          ? towns[prev] + " restored!"
+          : F.challengeDone(s) && depth === F.targets[s.flood.tier]
+            ? "Challenge won! Flood to collect the medal."
+            : depth >= 100
+              ? "Gate " +
+                depth +
+                " • " +
+                F.summary(s).total +
+                " Pearls ready at the shrine"
+              : areas[s.region][0],
+      );
+      if (s.depth === 11 && first) {
         go("Surface");
         tab = 2;
         toast("Spring restored • permanent drill!");
@@ -4222,7 +4516,9 @@ function run(str) {
       let l = Math.round(s.cap * amount),
         n = s.water - l;
       if (n <= 0) return;
-      const shells = G.drain(s, l);
+      if (!G.canRelease(s))
+        return toast("No releases left • Gates still drain freely");
+      const shells = G.release(s, l);
       close();
       tone(560, 0.45, 0.05, "sine", 90);
       toast("Sent " + fmt(n) + " L • " + shells + " shells");
@@ -4248,7 +4544,7 @@ function run(str) {
       break;
     case "grade": {
       const r = i ? "steel" : "bar",
-        n = i ? 12 : 8;
+        n = G.gradeCost(s, i);
       if (s.grade !== i) return toast("Buy the previous grade first");
       if (s[r] < n) return toast("Need " + n + " " + labels[r]);
       s[r] -= n;
@@ -4422,25 +4718,11 @@ function run(str) {
       }
       tab = 0;
       break;
-    case "pearl":
-      group = i;
-      sel = j;
-      break;
-    case "unlock": {
-      if (s.paths[group] !== sel) return toast("Unlock each path in order");
-      if (s.pearls < 2 ** sel) return toast("More Pearls needed");
-      s.pearls -= 2 ** sel;
-      s.paths[group]++;
-      sel = Math.min(3, sel + 1);
-      chime();
-      break;
-    }
-    case "flood":
-      if (s.earned) {
-        G.flood(s);
-        go("Mine");
+    case "skipFlood":
+      if (modal === "ceremony") {
         chime();
-        toast("A new shaft • " + s.pearls + " Pearls");
+        pop("floodResult");
+        animateShrine(time());
       }
       break;
     case "pin":
@@ -4589,6 +4871,7 @@ function parseSave(data) {
   const v = E.migrate(T.migrate(dataSave, Math.min(Date.now(), dataSave.at))),
     base = G.fresh();
   S.migrate(v);
+  F.migrate(v);
   v.bits ??= 0;
   if (
     !v ||
@@ -4612,6 +4895,7 @@ function parseSave(data) {
   }
   if (
     !valid(v) ||
+    !F.valid(v) ||
     !L.valid(v.living) ||
     !W.valid(v.world) ||
     !T.valid(v) ||
@@ -4822,6 +5106,9 @@ function awayReport(sec, span, r, old, stats, ranks, limit) {
 }
 
 function resume() {
+  const prevTrial = s.flood.trial,
+    prevWin = F.challengeDone(s),
+    prevSeam = s.flood.seam;
   const sec = Math.max(0, (Date.now() - s.at) / 1000);
   if (sec >= 1) {
     const prevGear = s.gear.total,
@@ -4841,6 +5128,17 @@ function resume() {
         oldRanks,
         limit,
       );
+      if (prevTrial === 6 && s.flood.trial === -1)
+        report =
+          text("Speedrunner timed out • Shaft progress kept", "payout") +
+          report;
+      if (!prevWin && F.challengeDone(s))
+        report =
+          btn("go:Shrine", "Challenge won • Review flood", "wide mint") +
+          report;
+      if (!prevSeam && s.flood.seam)
+        report =
+          text("Ancient seam • +1 Pearl at your next flood", "payout") + report;
       if (s.harvest > prevHarvest)
         report =
           text(
@@ -4949,6 +5247,8 @@ function frame(now) {
       oldEvent = w.event,
       oldFind = w.pending,
       oldSite = w.site;
+    const trial = s.flood.trial,
+      won = F.challengeDone(s);
     G.step(
       s,
       0.1,
@@ -4957,6 +5257,12 @@ function frame(now) {
       held,
       page === "Mine" && !dialog.open,
     );
+    if (trial === 6 && s.flood.trial < 0)
+      toast("Time up • Trial ended, progress kept");
+    else if (!won && F.challengeDone(s)) {
+      chime();
+      toast("Challenge won! Flood to claim your reward");
+    }
     if (w.event !== oldEvent && w.event >= 0) {
       on();
       chime();
@@ -5035,6 +5341,13 @@ function frame(now) {
   if (page === "Surface" && s.motion && !dialog.open && now - lastValley > 75) {
     drawValley();
     lastValley = now;
+  }
+  if (
+    (page === "Shrine" || modal === "ceremony" || modal === "floodResult") &&
+    now - lastShrine > 40
+  ) {
+    animateShrine(now);
+    lastShrine = now;
   }
   if ((dirty || now - lastUI > 500) && !clicking) {
     render();

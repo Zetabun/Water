@@ -1,7 +1,7 @@
-import * as S from "./sanctuary.js";
+import * as S from "./sanctuary.js?v=0.9.0";
 import * as W from "./world.js";
-import { portrait } from "./valley.js?v=0.8.0";
-import { towns, labels, clock, fmt } from "./data.js";
+import { portrait } from "./valley.js?v=0.9.0";
+import { towns, labels, clock, fmt } from "./data.js?v=0.9.0";
 
 export function sanctuaryUI({
   line,
@@ -36,8 +36,10 @@ export function sanctuaryUI({
             " / " +
             slots +
             " • " +
-            (slots === 3
-              ? "All slots open"
+            (slots >= 3
+              ? slots === 4
+                ? "All slots open"
+                : "4th slot • Spirit bond in Nature"
               : "Next slot at Lv " + [2, 10, 20][slots]),
         ),
       "box",
@@ -143,7 +145,8 @@ export function sanctuaryUI({
                     "petSkill:" + i,
                     v.charge[i] >= S.recharge
                       ? "Use skill"
-                      : "Ready in " + clock(S.recharge - v.charge[i]),
+                      : "Ready in " +
+                          clock((S.recharge - v.charge[i]) / S.chargeRate(s)),
                     "wide " + (v.charge[i] >= S.recharge ? "mint" : "ghost"),
                   )
                 : mini("Add to team to charge and use.")),
@@ -359,7 +362,7 @@ export function sanctuaryUI({
         ],
         [
           "Bring a companion",
-          "At levels 2, 10 and 20, unlock a team slot. Friendly companions boost production. Trusted ones improve gifts and charge special skills. Bonded animals give an extra permanent 1%.",
+          "At levels 2, 10 and 20, unlock a team slot. At level 20, Spirit bond in the Pearl tree adds a fourth. Friendly companions boost production. Trusted ones improve gifts and charge special skills. Bonded animals give an extra permanent 1%.",
         ],
         [
           "Share water",

@@ -1,3 +1,4 @@
+import * as F from "./flood.js";
 // Items are permanent designs. One protected original can be used in every kit.
 export const slots = [
   "Pickaxe",
@@ -171,6 +172,7 @@ export const source = [
   "Merchant",
   "Workshop",
   "Starter",
+  "Flood",
 ];
 const odds = [1, 1, 150, 30, 48, 24, 16, 300];
 const groups = [
@@ -233,6 +235,7 @@ export const stat = (s, i) =>
   i < 0 ? 0 : [2, 3, 5, 7, 9, 11][tier(i)] + s.gear.levels[i];
 export const kit = (s) => s.gear.kits[s.gear.active];
 export function power(s, j, other = false) {
+  if (F.active(s, 7)) return false;
   const i = kit(s)[j];
   return i >= 0 && (i % 7 === 6 || i % 7 === (other ? 5 : 4));
 }
@@ -244,6 +247,7 @@ export const setBonus = (n) => (n >= 5 ? 5 : n >= 3 ? 3 : 0);
 // A small derived cache keeps long offline simulations cheap. Never written to saves.
 const cache = new WeakMap();
 export function bonus(s, j) {
+  if (F.active(s, 7)) return 0;
   const e = s.gear;
   if (!cache.has(e)) {
     const out = zeros(8);
@@ -273,10 +277,12 @@ export function grant(s, i, from) {
   cache.delete(e);
   return i;
 }
+export const chance = (s, k) =>
+  Math.min(100, [18, 30, 55, 80, 100][k] + 5 * F.has(s, 47) + F.bless(s, 7));
 export function drop(s, from, grade = 0) {
   const e = s.gear;
   if (from === 0) {
-    if (roll(e, 100) >= [18, 30, 55, 80, 100][grade]) return -1;
+    if (roll(e, 100) >= chance(s, grade)) return -1;
   } else if (roll(e, odds[from])) return -1;
   const r = roll(e, 1000);
   let k =
@@ -333,7 +339,10 @@ export function unlock(s, i) {
     prev,
     known:
       prev < 0 || e.counts[prev] > 0 || (rank === 5 && e.counts[prev + 1] > 0),
-    scrap: [3, 5, 10, 22, 48, 125][rank],
+    scrap: Math.max(
+      1,
+      Math.round([3, 5, 10, 22, 48, 125][rank] * (1 - F.trialBuff(s, 7) / 100)),
+    ),
     gems: [0, 1, 3, 6, 15, 35][rank],
   };
 }
@@ -451,7 +460,7 @@ export function valid(s) {
       (a) =>
         Array.isArray(a) &&
         range(a[0], 55) &&
-        range(a[1], 10) &&
+        range(a[1], 11) &&
         range(a[2], 2),
     ) &&
     range(g.tended, 3) &&

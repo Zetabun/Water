@@ -1,7 +1,9 @@
-import * as T from "./treasure.js?v=0.8.0";
-import { raw, labels, rewards, fmt, clock } from "./data.js?v=0.8.0";
-import { icon } from "./art.js?v=0.8.0";
-import { chestRegion, chestOptions } from "./game.js?v=0.8.0";
+import * as F from "./flood.js";
+import { chance } from "./equipment.js?v=0.9.0";
+import * as T from "./treasure.js?v=0.9.0";
+import { raw, labels, rewards, fmt, clock } from "./data.js?v=0.9.0";
+import { icon } from "./art.js?v=0.9.0";
+import { chestRegion, chestOptions } from "./game.js?v=0.9.0";
 const svg = (w, h, inside) =>
   `<svg aria-hidden="true" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges">${inside}</svg>`;
 const rect = (x, y, w, h, c) =>
@@ -306,7 +308,8 @@ export function treasureUI({
         .map((_, i) => [i, t.waiting[i]])
         .sort((a, b) => b[1] - a[1] || Number(b[0] === 1) - Number(a[0] === 1))
         .map(([i, found]) => {
-          const [page, title, img, unit, n, choice, , v, label] = T.sources[i];
+          const [page, title, img, unit, , choice, , v, label] = T.sources[i];
+          const n = T.searchOdds(s, i);
           const lock = [
             "",
             s.sent < 60 && "Restore the Spring",
@@ -319,8 +322,10 @@ export function treasureUI({
           ][i];
           if (!found && lock)
             return row(img, title, lock, btn("go:" + page, "View", "ghost"));
-          const remaining =
-            (i === 0 && !t.firstFind ? 85 : 2 * n) - t.misses[i];
+          const remaining = Math.max(
+            1,
+            (i === 0 && !t.firstFind ? 85 : 2 * n) - t.misses[i],
+          );
           if (found && i === 1) {
             const w = t.wreck;
             return text(
@@ -459,11 +464,15 @@ export function treasureUI({
           )
         : "") +
       text(
-        line("Drift Chests", s.chests.length + " / 6", "barrow gold") +
+        line(
+          "Drift Chests",
+          s.chests.length + " / " + F.chestCap(s),
+          "barrow gold",
+        ) +
           mini(
             !s.chestStarted
               ? "Let your drills break five rocks for the first chest."
-              : s.chests.length >= 6
+              : s.chests.length >= F.chestCap(s)
                 ? "Full • open one to restart the timer"
                 : "One every 20 minutes • next in " + clock(1200 - s.chestTime),
           ) +
@@ -483,7 +492,7 @@ export function treasureUI({
                   '">' +
                   name +
                   " • " +
-                  [60, 25, 10, 4, 1][i] +
+                  [60 - T.ironBoost(s), 25 + T.ironBoost(s), 10, 4, 1][i] +
                   "%</b>" +
                   mini(
                     lootText({ ...s, opened: 0 }, i) || "Supplies or a boost",
@@ -538,7 +547,7 @@ export function treasureUI({
         }),
       ) +
       mini(
-        [18, 30, 55, 80, 100][k] +
+        chance(s, k) +
           "% chance of bonus equipment" +
           (k === 4 ? " • Epic or better" : "") +
           ". Boosts go to your belt. Activate them in Activities.",

@@ -1,7 +1,8 @@
 import { background, tile } from "./strata.js";
-import { floorInfo } from "./game.js?v=0.8.0";
+import { floorInfo } from "./game.js?v=0.9.0";
 import * as L from "./living.js";
 import {
+  shellTarget,
   drills,
   threshold,
   wet,
@@ -10,8 +11,8 @@ import {
   ripe,
   skeleton,
   comboSpeed,
-} from "./game.js?v=0.8.0";
-import { fmt, minerals, raw, labels } from "./data.js";
+} from "./game.js?v=0.9.0";
+import { fmt, minerals, raw, labels } from "./data.js?v=0.9.0";
 const sheets = {};
 export function atlas(name) {
   if (!sheets[name]) {
@@ -328,6 +329,24 @@ export function mineScreen(canvas) {
           rect(c, x + 15, y, 1, 7, "#fff");
         }
       }
+      if (t.ancient) {
+        for (let j = -6; j <= 6; j++) {
+          const w = 6 - Math.abs(j);
+          rect(c, x + 9 - w, y + 10 + j, 2 * w + 3, 1, "#281d3d");
+          rect(c, x + 10 - w, y + 10 + j, 2 * w + 1, 1, "#ffca4c");
+          if (w >= 2) rect(c, x + 12 - w, y + 10 + j, 2 * w - 3, 1, "#135b89");
+        }
+        rect(c, x + 9, y + 8, 3, 5, "#73fff2");
+        rect(c, x + 9, y + 8, 2, 2, "#ffffff");
+        rect(
+          c,
+          x + 5 + Math.round(4 * Math.cos(anim * 4)),
+          y + 3,
+          2,
+          2,
+          "#fff4b1",
+        );
+      }
       if (t.hp < t.max) {
         path(
           c,
@@ -509,7 +528,7 @@ export function mineScreen(canvas) {
         sprite(c, pixel, 185, 782, 68, 62, x + 2, y + 2, 16, 15);
         if (s.shells[i] > 1) label(c, "2", x + 16, y + 18, yellow, 7);
       } else if (s.soak[i] && (s.u.sluice || s.exhibits[1]))
-        rect(c, x + 2, y + 18, (16 * s.soak[i]) / (6 - s.u.jets), 1, aqua);
+        rect(c, x + 2, y + 18, (16 * s.soak[i]) / shellTarget(s), 1, aqua);
     }
     if (pulse && s.journal.combo >= 2) {
       const x = 6;

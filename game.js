@@ -1,6 +1,7 @@
-import * as S from "./sanctuary.js";
-import * as E from "./equipment.js";
-import * as T from "./treasure.js?v=0.8.0";
+import * as F from "./flood.js";
+import * as S from "./sanctuary.js?v=0.9.0";
+import * as E from "./equipment.js?v=0.9.0";
+import * as T from "./treasure.js?v=0.9.0";
 import * as W from "./world.js";
 import * as L from "./living.js";
 import {
@@ -19,7 +20,7 @@ import {
   flowers,
   fmt,
   minerals,
-} from "./data.js";
+} from "./data.js?v=0.9.0";
 
 import { migrate } from "./journal.js";
 export const gates = areas.map((x) => x[1]);
@@ -81,32 +82,52 @@ export const relic = (s, n) =>
     ? (s.paths[2] >= 4 ? 2 : 1) * (1 + s.levels[n] * 0.25)
     : 0;
 export const drills = (s) =>
-  s.u.crank + s.u.rig + s.u.rail + (town(s) > 0 ? 1 : 0);
+  (F.active(s, 2) ? 0 : s.u.crank + s.u.rig + s.u.rail) + (town(s) > 0 ? 1 : 0);
 export const threshold = (s) => (relic(s, 0) ? 0.7 : 0.75);
+export const shellTarget = (s) => Math.max(2, 6 - s.u.jets - F.has(s, 18));
+export const skillRate = (s, id) => 1 + 0.25 * F.has(s, id);
+export const digRate = (s) =>
+  (1 + 0.15 * F.has(s, 33)) * (s.living.event === L.AWAKEN ? 5 : 1);
 export const wet = (s, i) =>
   i >= 40 ? s.water >= s.cap * 0.5 : i >= 32 && s.water >= s.cap * threshold(s);
 export const quota = (s) =>
   Math.ceil(
-    areas[band(s)][2] * (s.depth <= s.record && s.paths[0] >= 3 ? 0.65 : 1),
+    areas[band(s)][2] *
+      (F.stars(s, band(s)) >= 3 ? 0.9 : 1) *
+      (s.depth <= s.record && s.paths[0] >= 3 ? 0.65 : 1),
   );
 export const mapped = (s) =>
   s.floods && s.depth <= s.record && s.done < quota(s);
 export const pump = (s) =>
-  (1 + (E.bonus(s, 2) + S.effect(s, 5)) / 100) *
-  ((E.power(s, 2) ? 3 : 0) +
-    6 * s.u.pump * (1 + s.u.twin) +
-    (s.lab[3] >= 4 ? 3 : 0) +
-    (s.exhibits[0] ? 3 : 0)) *
-  (s.lab[3] >= 3 && s.harvest ? 1.25 : 1);
+  (F.has(s, 19) ? s.cap * 0.005 : 0) +
+  (1 +
+    (E.bonus(s, 2) +
+      S.effect(s, 5) +
+      20 * F.has(s, 15) +
+      (s.floods >= 25 ? 20 : 0)) /
+      100) *
+    ((E.power(s, 2) ? 3 : 0) +
+      6 * s.u.pump * (1 + s.u.twin) +
+      (s.lab[3] >= 4 ? 3 : 0) +
+      (s.exhibits[0] ? 3 : 0)) *
+    (s.lab[3] >= 3 && s.harvest ? 1.25 : 1);
 export const baseLimit = (s) => (has(s, 6, 0) ? 40 : town(s) >= 5 ? 20 : 8);
-export const limit = (s) => baseLimit(s) + W.effect(s, W.TIME);
+export const limit = (s) =>
+  Math.min(
+    48,
+    baseLimit(s) + W.effect(s, W.TIME) + F.has(s, 52) + 2 * F.has(s, 58),
+  );
 export const forgeRate = (s) =>
+  (F.active(s, 3) ? 0.5 : 1) *
   (has(s, 1, 1) ? 1.3 : 1) *
   (s.u.governor && s.power ? 2 : 1) *
   (s.extra[4] ? 2 : 1) *
   (has(s, 3, 1) ? 1.2 : 1) *
   (1 +
     (E.bonus(s, 4) +
+      F.trialBuff(s, 3) +
+      F.bless(s, 3) +
+      15 * F.has(s, 24) +
       S.effect(s, 4) +
       3 * s.san.paid[2] +
       (E.power(s, 4, true) && s.power ? 20 : 0)) /
@@ -128,24 +149,30 @@ export function setActive(s, j) {
   );
 }
 export const bonus = (s) =>
-  1 +
-  (L.collection(s) ? 0.05 : 0) +
-  T.mastery(s) * 0.01 +
-  S.effect(s, 0) / 100 +
-  (E.power(s, 2, true) ? 0.08 : 0) +
-  W.effect(s, W.TRAY) / 100 +
-  (W.weather(s) === 1 && s.living.event !== L.RAIN ? 0.05 : 0) +
-  s.journal.flow * 0.005 +
-  s.journal.collections * 0.01 +
-  (s.equip.length >= 2 && s.found.length >= 3
-    ? [0, 1, 2].filter((j) => setActive(s, j)).length * 0.1
-    : 0) +
-  s.u.tray * 0.1 +
-  (has(s, 1, 0) ? 0.15 : 0) +
-  (has(s, 5, 0) ? 0.1 : 0) +
-  (s.marks[18] >= 10 ? 0.02 : 0) +
-  relic(s, 3) * 0.15 +
-  (s.timed === 1 && s.left > 0 ? 0.5 : 0);
+  (F.active(s, 0) ? 0.5 : 1) *
+  ((F.trialBuff(s, 0) +
+    F.bless(s, 0) +
+    10 * F.has(s, 14) +
+    (F.mod(s, 1) ? 20 : 0)) /
+    100 +
+    1 +
+    (L.collection(s) ? 0.05 : 0) +
+    T.mastery(s) * 0.01 +
+    S.effect(s, 0) / 100 +
+    (E.power(s, 2, true) ? 0.08 : 0) +
+    W.effect(s, W.TRAY) / 100 +
+    (W.weather(s) === 1 && s.living.event !== L.RAIN ? 0.05 : 0) +
+    s.journal.flow * 0.005 +
+    s.journal.collections * 0.01 +
+    (s.equip.length >= 2 && s.found.length >= 3
+      ? [0, 1, 2].filter((j) => setActive(s, j)).length * 0.1
+      : 0) +
+    s.u.tray * 0.1 +
+    (has(s, 1, 0) ? 0.15 : 0) +
+    (has(s, 5, 0) ? 0.1 : 0) +
+    (s.marks[18] >= 10 ? 0.02 : 0) +
+    relic(s, 3) * 0.15 +
+    (s.timed === 1 && s.left > 0 ? 0.5 : 0));
 export const reservoir = (s) =>
   s.holdPressure > 0 ||
   s.water >= s.cap ||
@@ -161,12 +188,22 @@ export const drillRate = (s, away = false) =>
   (1 +
     s.u.belt * 0.1 +
     (E.bonus(s, 1) +
+      F.bless(s, 1) +
+      10 * F.has(s, 7) +
+      5 * F.has(s, 53) +
+      (F.mod(s, 2) ? 20 : 0) +
+      (s.water === s.cap ? 10 * F.has(s, 17) : 0) +
+      F.trialBuff(s, 6) +
+      (reservoir(s) > 1 ? F.trialBuff(s, 5) : 0) +
       S.effect(s, 11) +
       3 * s.san.paid[2] +
       (S.effect(s, 8) && W.season(s).night ? S.effect(s, 8) : 0) +
       (E.power(s, 1, true) && s.water >= s.cap * 0.5 ? 10 : 0) +
       (away
         ? E.bonus(s, 7) +
+          8 * F.has(s, 50) +
+          10 * F.has(s, 57) +
+          F.bless(s, 5) +
           S.effect(s, 9) +
           (E.power(s, 7, true) && s.water >= s.cap * 0.5 ? 12 : 0)
         : 0)) /
@@ -182,8 +219,12 @@ export const random = (s) =>
   (s.seed = (Math.imul(s.seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 // Shift only the common-rock share so extra rare spawns don't starve ore.
 export const rareMultiplier = (s) =>
+  (F.active(s, 4) ? 0.5 : 1) *
   (1 +
     (E.bonus(s, 5) +
+      F.trialBuff(s, 4) +
+      F.bless(s, 2) +
+      10 * F.has(s, 44) +
       S.effect(s, 3) +
       s.san.paid[4] * 8 +
       (E.power(s, 5, true) && s.water >= s.cap * 0.75 ? 20 : 0)) /
@@ -196,8 +237,12 @@ function rock(s, i) {
     n = random(s) * 100,
     kind = 0;
   const rates = shares[b] || shares[1];
-  if (n < rates[4] * (rareMultiplier(s) - 1)) kind = 4;
-  while (kind < 4 && n >= rates[kind]) n -= rates[kind++];
+  const mult = rareMultiplier(s);
+  if (n < Math.min(rates[0], rates[4] * (mult - 1))) kind = 4;
+  if (kind !== 4) {
+    while (kind < 4 && n >= rates[kind]) n -= rates[kind++];
+    if (kind === 4 && mult < 1 && n >= rates[4] * mult) kind = 0;
+  }
   if (
     (s.lab[1] >= 4 || has(s, 4, 1)) &&
     Math.floor(s.pin / 5) === b &&
@@ -205,7 +250,7 @@ function rock(s, i) {
   )
     kind = s.pin % 5;
   const { layer } = floorInfo(s, b);
-  const hp = hardness(b, kind, layer);
+  const hp = hardness(b, kind, layer) * (F.active(s, 1) ? 2 : 1);
   let water =
     random(s) < 0.24
       ? Math.max(1, Math.floor(areas[b][8] * (random(s) < 0.16 ? 0.45 : 0.11)))
@@ -214,20 +259,27 @@ function rock(s, i) {
     s.total >= 12 &&
     (s.total === 12 ||
       random(s) <
-        (s.living.event === L.GOLD ? 0.22 : E.power(s, 4) ? 0.024 : 0.012));
+        (s.living.event === L.GOLD
+          ? 0.22
+          : (E.power(s, 4) ? 0.024 : 0.012) + F.has(s, 46) * 0.02));
   return {
     kind,
     hp,
     max: hp,
     water,
     golden,
+    ancient:
+      s.floods >= 4 &&
+      !s.flood.seam &&
+      ((s.seed >>> 8) % (F.stars(s) >= 4 ? 300 : 600) === 0 ||
+        s.flood.breaks === 749),
     rich: !!(b && kind === 2 && layer && (s.seed >>> 8) % 10 < layer),
   };
 }
 export function grid(s) {
   s.tiles = Array.from({ length: 48 }, (_, i) => rock(s, i));
   s.targets = [-1, -1, -1, -1];
-  if (!s.total && s.region === 0) {
+  if (!s.total && !s.floods && s.region === 0) {
     const rows = [
       "00100102",
       "01001000",
@@ -385,6 +437,7 @@ export function fresh(seed = Date.now()) {
   E.migrate(s);
   S.migrate(s);
   s.bits = 0;
+  F.migrate(s, false);
   grid(s);
   return s;
 }
@@ -400,6 +453,7 @@ export function newZone(s, b) {
   } else grid(s);
 }
 export function addWater(s, n) {
+  s.flood.water += n;
   let spill = Math.max(0, s.water + n - s.cap);
   s.water = Math.min(s.cap, s.water + n);
   if (s.water === s.cap) s.peak = true;
@@ -425,6 +479,14 @@ export function exposed(s, level) {
     (n, v, i) => n + (level < s.cap * (i < 8 ? threshold(s) : 0.5) ? v : 0),
     0,
   );
+}
+export function canRelease(s) {
+  return !F.active(s, 5) || F.challengeDone(s) || s.flood.used < 3;
+}
+export function release(s, level) {
+  if (!canRelease(s) || level >= s.water || level < 0) return false;
+  if (F.active(s, 5) && !F.challengeDone(s)) s.flood.used++;
+  return drain(s, level);
 }
 export function drain(s, level) {
   if (s.water <= level) return 0;
@@ -484,7 +546,7 @@ export function gate(s) {
       s.equip.push(0);
     }
   }
-  if (i >= 4) s.earned += [3, 2, 3, 4, 6, 8, 8, 8][i - 4];
+  F.gate(s, i);
   s.record = Math.max(s.record, d);
   if (d === 10) E.starter(s);
   s.depth++;
@@ -495,11 +557,14 @@ export function gate(s) {
   newZone(s, band(s));
   return true;
 }
-export function flood(s) {
-  if (!s.earned) return;
+export function flood(s, plan = F.blank()) {
+  if (!F.validPlan(s, plan)) return false;
   drain(s, 0);
-  s.pearls += s.earned;
-  s.floods++;
+  // The reserve can top the tank back up during a drain. Deliver it too.
+  send(s, s.water + s.gear.reserve);
+  const reward = F.finish(s, plan);
+  const tip = s.u.tip,
+    belt = s.u.belt;
   s.gear.reserve = 0;
   resetMine(s);
   if (s.paths[0]) s.u.crank = 1;
@@ -507,17 +572,41 @@ export function flood(s) {
   if (s.paths[2] < 2) s.pin = -1;
   if (s.paths[2] >= 3) s.fragments += 10;
   if (s.paths[3]) s.bar = 8;
-  if (s.paths[3] >= 3) {
-    let deep = s.paths[3] >= 4 && s.record >= 100;
-    s.depth = s.peakDepth = deep ? 101 : 51;
+  if (s.flood.start > 1) {
+    const deep = s.flood.start === 101;
+    s.depth = s.peakDepth = s.flood.start;
     s.cap = deep ? 2500 : 500;
     s.grade = deep ? 2 : 1;
     s.u.crank = s.u.rig = s.u.pump = 1;
-    if (deep) s.u.turbine = s.u.rail = 1;
+    if (deep) {
+      s.u.turbine = s.u.rail = 1;
+      s.powerOn = true;
+    }
   }
+  if (F.has(s, 25)) s.u.tip = Math.min(2, tip);
+  if (F.has(s, 27)) s.u.belt = Math.min(2, belt);
+  if (F.has(s, 28)) s.autotank = s.autoShop = true;
+  if (F.has(s, 29)) s.autoForge = true;
+  if (s.floods >= 20) s.autoGate = true;
+  if (F.has(s, 59)) s.rested = Math.min(3600, s.rested + 300);
+  if (s.floods >= 5)
+    E.grant(s, E.roll(s.gear, 8) * 7 + (E.roll(s.gear, 12) ? 3 : 4), 11);
   s.water = s.cap * (s.paths[1] >= 4 ? 1 : s.paths[1] ? 0.25 : 0);
+  s.peak = s.water === s.cap;
   s.region = band(s);
   grid(s);
+  return reward;
+}
+export function abandon(s) {
+  const heavy = F.active(s, 1);
+  if (!F.abandon(s)) return false;
+  if (heavy)
+    for (const board of new Set([s.tiles, ...Object.values(s.boards)]))
+      for (const t of board) {
+        t.max = Math.ceil(t.max / 2);
+        t.hp = Math.ceil(t.hp / 2);
+      }
+  return true;
 }
 export function tank(s) {
   let b = band(s),
@@ -542,15 +631,18 @@ export function quote(s, item) {
     lv = s.u[key],
     full = lv >= (max ? max * (1 + s.grade) : 1);
   const cost = Math.ceil(base * 1.55 ** (max ? lv % max : 0));
-  const reason = full
-    ? "Owned"
-    : s.depth < d
-      ? "Depth " + d
-      : key === "crank" && s.water < 10
-        ? "Need 10 L"
-        : s[res] < cost
-          ? "Need " + fmt(cost - s[res]) + " more " + labels[res]
-          : "";
+  const reason =
+    F.active(s, 2) && ["crank", "rig", "rail"].includes(key)
+      ? "Lone Miner • Surface drill only"
+      : full
+        ? "Owned"
+        : s.depth < d
+          ? "Depth " + d
+          : key === "crank" && s.water < 10
+            ? "Need 10 L"
+            : s[res] < cost
+              ? "Need " + fmt(cost - s[res]) + " more " + labels[res]
+              : "";
   return { key, res, lv, full, cost, reason };
 }
 export function buy(s, item) {
@@ -562,6 +654,8 @@ export function buy(s, item) {
   if (q.key === "turbine") s.powerOn = true;
   return true;
 }
+export const gradeCost = (s, i) =>
+  Math.ceil((i ? 12 : 8) * (F.bless(s, 3) ? 0.75 : 1));
 export function temper(s) {
   const rank = s.temper + 1,
     mat = raw(rank + 4);
@@ -638,7 +732,7 @@ export function connected(s, i) {
       if (!b || Math.abs((j % 8) - (k % 8)) > 1 || list.includes(k)) continue;
       if ((a.water && b.water) || (a.kind >= 2 && b.kind === a.kind))
         list.push(k);
-      if (list.length === 5) return list;
+      if (list.length === (F.has(s, 8) ? 7 : 5)) return list;
     }
   }
   return list;
@@ -687,7 +781,11 @@ function performStrike(s, i, manual, emit, damage, cascade) {
     !!s.total &&
     !damage &&
     (random(s) <
-      0.05 + u.edge * 0.02 + relic(s, 6) * 0.05 + (has(s, 7, 1) ? 0.05 : 0) ||
+      0.05 +
+        F.has(s, 6) * 0.03 +
+        u.edge * 0.02 +
+        relic(s, 6) * 0.05 +
+        (has(s, 7, 1) ? 0.05 : 0) ||
       (u.perfect && s.hitCount % 8 === 0));
   const j = s.journal;
   let hit = damage || (manual ? pickPower(s) : drillPower(s)) * (crit ? 2 : 1);
@@ -697,6 +795,12 @@ function performStrike(s, i, manual, emit, damage, cascade) {
     j.carry +=
       hit *
       (j.power +
+        2 *
+          ((F.stars(s) ? 5 : 0) +
+            F.trialBuff(s, 1) +
+            (manual
+              ? 12 * F.has(s, 4) + F.trialBuff(s, 2)
+              : 10 * F.has(s, 5))) +
         (s.bits & (1 << b) ? 50 : 0) +
         (manual
           ? (W.effect(s, W.PICK) +
@@ -776,6 +880,20 @@ function performStrike(s, i, manual, emit, damage, cascade) {
   }
   const stone = credits + (golden ? 5 : 0);
   s.total++;
+  s.flood.breaks++;
+
+  const ancient = t.ancient && !s.flood.seam;
+  if (ancient) {
+    s.flood.seam = 1;
+    s.flood.ores++;
+    for (const board of [s.tiles, ...Object.values(s.boards)])
+      for (const rock of board) rock.ancient = false;
+  }
+  const quake = F.has(s, 9) && s.flood.breaks % 100 === 0;
+  if (quake)
+    for (const other of s.tiles)
+      if (other !== t)
+        other.hp = Math.max(1, other.hp - Math.ceil(other.max * 0.15));
   T.search(s, 0);
   s.stone += stone;
   const previous = s.marks[id];
@@ -787,7 +905,10 @@ function performStrike(s, i, manual, emit, damage, cascade) {
   if (id !== 18 && crossed(100)) s.fragments += 2;
   if (crossed(500)) s.samples += 3;
   if (crossed(1000)) s.fragments += 10;
-  if (crossed(10000)) s.pearls++;
+  if (crossed(10000)) {
+    s.pearls++;
+    s.flood.total++;
+  }
   if (!s.claimed[b] && s.marks.slice(b * 5, b * 5 + 4).every((x) => x > 0)) {
     s.claimed[b] = 1;
     s.samples += 3;
@@ -807,7 +928,12 @@ function performStrike(s, i, manual, emit, damage, cascade) {
     j.bursts++;
   }
   if (s.record < 10 && s.total === 1) litres = 3;
-  s.pack += credits;
+  // Compress guaranteed water and ore with known surveys. Otherwise shorter
+  // surveys remove the resources for the next toll and make later runs slower.
+  const surveyBoost = replay && s.paths[0] >= 4 ? 2 : 1;
+  const mappedYield =
+    surveyBoost / (s.paths[0] >= 3 ? 0.65 : 1) / (F.stars(s, b) >= 3 ? 0.9 : 1);
+  s.pack += replay ? Math.round(credits * mappedYield) : credits;
   s.baseOre += ore;
   s.baseWater += litres;
   if (s.pack >= 20) {
@@ -826,6 +952,12 @@ function performStrike(s, i, manual, emit, damage, cascade) {
     }
     if (has(s, 7, 0) || (s.lab[2] >= 4 && s.marks[id] % 5 === 0)) ore++;
   }
+  if (F.stars(s, b) >= 2) {
+    const amount = b ? ore : stone;
+    s.flood.carry[b] += amount;
+    s[raw(b)] += Math.floor(s.flood.carry[b] / 10);
+    s.flood.carry[b] %= 10;
+  }
   if (ore) s[raw(b)] += ore;
   if (k === 4) litres += 5;
   if (id === 18) litres += 2;
@@ -838,7 +970,7 @@ function performStrike(s, i, manual, emit, damage, cascade) {
     (s.living.event === L.RAIN ? 3 : 1) *
     (j.bonusTime > 0 ? 2 : 1) *
     bonus(s) *
-    (sub ? 1.5 + E.bonus(s, 3) / 100 : 1) *
+    (sub ? 1.5 + (E.bonus(s, 3) + 15 * F.has(s, 16)) / 100 : 1) *
     (crit && s.marks[18] >= 100 ? 1.1 : 1);
   addWater(s, litres);
   if (sub && s.shells[i - 32] < 1 + u.basket) {
@@ -849,7 +981,7 @@ function performStrike(s, i, manual, emit, damage, cascade) {
       s.san.soak--;
     }
     if (s.extra[3]) s.extra[3]--;
-    if (s.soak[i - 32] >= 6 - u.jets) {
+    if (s.soak[i - 32] >= shellTarget(s)) {
       s.shells[i - 32]++;
       s.soak[i - 32] = 0;
     }
@@ -858,11 +990,12 @@ function performStrike(s, i, manual, emit, damage, cascade) {
     s.shells[2 + 8] = 1;
   const old = s.depth;
   if (b === band(s) && !atGate(s)) {
-    s.done += credits * (replay && s.paths[0] >= 4 ? 2 : 1);
+    s.done += credits * surveyBoost;
     if (s.done >= quota(s) && s.depth !== a[1]) {
       s.record = Math.max(s.record, s.depth);
       s.done -= quota(s);
       s.depth++;
+      if (b === 12 && s.depth >= 2051) s.flood.mask |= 1 << 12;
       s.peakDepth = s.depth;
     }
   }
@@ -899,6 +1032,8 @@ function performStrike(s, i, manual, emit, damage, cascade) {
     prize,
     stone,
     golden,
+    ancient,
+    quake,
     geode,
     burst,
     chain: links.length,
@@ -930,7 +1065,12 @@ export function sail(s, r) {
 export const boatSpeed = (s) =>
   (s.living.event === L.CURRENT ? 3 : 1) *
   (1 +
-    (E.bonus(s, 6) + S.effect(s, 6) + S.effect(s, 7) + s.san.paid[3] * 6) /
+    (E.bonus(s, 6) +
+      10 * F.has(s, 31) +
+      10 * F.has(s, 55) +
+      S.effect(s, 6) +
+      S.effect(s, 7) +
+      s.san.paid[3] * 6) /
       100 +
     (s.parts >= 2 ? 0.2 : 0) +
     relic(s, 7) * 0.2);
@@ -955,6 +1095,7 @@ export function arrive(s) {
   s.boat = 0;
   s.buoys = 0;
   s.trips++;
+  if (++s.flood.trips % 5 === 0 && F.has(s, 35)) s.notes += 2;
   T.search(s, 1);
   W.roll(s, W.TIME);
   E.drop(s, 4);
@@ -993,7 +1134,13 @@ export function irrigated(s) {
 export const cropDuration = (s) =>
   (s.fed ? 300 : 600) / (s.lab[3] ? 1.2 : 1) / (s.lab[3] >= 2 ? 1.1 : 1);
 export const gardenSpeed = (s) =>
-  1 + (S.effect(s, 1) + 10 * s.san.paid[0]) / 100;
+  1 +
+  (F.bless(s, 4) +
+    F.has(s, 30) * 10 +
+    (s.fed ? 15 * F.has(s, 36) : 0) +
+    S.effect(s, 1) +
+    10 * s.san.paid[0]) /
+    100;
 export const ripe = (s) => s.gardenOn && s.plantTime >= cropDuration(s);
 export const seedOpen = (s, i) =>
   i === 0 ||
@@ -1036,6 +1183,7 @@ export function collect(s) {
 }
 export function harvest(s) {
   s.harvest++;
+  if (++s.flood.crops % 5 === 0 && F.has(s, 34)) s.gear.scrap++;
   E.drop(s, 5);
   // Always pay something for a crop, even without a pipe connection.
   s.gear.scrap++;
@@ -1075,7 +1223,7 @@ export function finishSlab(s, bonus = false) {
   s.digs++;
   T.search(s, 3);
   E.drop(s, 6);
-  s.rubbings += bonus ? 2 : 1;
+  s.rubbings += (bonus ? 2 : 1) + F.has(s, 37);
   s.digTime = 0;
   s.actions = 0;
   s.cleared = [];
@@ -1195,6 +1343,7 @@ export function step(s, dt, emit, away = false, avoid = -1, onBoard = true) {
 }
 function simulate(s, dt, emit, away, avoid) {
   let t = town(s);
+  F.tick(s, dt);
   W.advance(s, dt, away);
   S.tick(s, t, dt);
   if (t >= 2) {
@@ -1208,7 +1357,7 @@ function simulate(s, dt, emit, away, avoid) {
   j.streak = Math.max(0, j.streak - dt);
   if (!j.streak) j.combo = 0;
   if (!away) j.bonusTime = Math.max(0, j.bonusTime - dt);
-  if (s.chestStarted && s.chests.length < 6) {
+  if (s.chestStarted && s.chests.length < F.chestCap(s)) {
     s.chestTime += dt;
     if (s.chestTime >= 1200) {
       s.chestTime -= 1200;
@@ -1247,7 +1396,7 @@ function simulate(s, dt, emit, away, avoid) {
     }
   }
   if (s.record >= 50 && t >= 3) {
-    s.digTime += dt * (s.living.event === L.AWAKEN ? 5 : 1);
+    s.digTime += dt * digRate(s);
     if (s.digTime >= 900) finishSlab(s);
     if (has(s, 2, 1)) {
       s.atlas += dt;
@@ -1265,6 +1414,7 @@ function simulate(s, dt, emit, away, avoid) {
       q.time -= 3;
       q.n--;
       s[q.metal]++;
+      if (++s.flood.bars % 10 === 0 && F.has(s, 26)) s[q.metal]++;
       s.journal.bars++;
       T.search(s, 4);
       W.roll(s, W.FORGE);
@@ -1276,7 +1426,7 @@ function simulate(s, dt, emit, away, avoid) {
   s.autoTime += dt;
   if (s.autoTime >= 1) {
     s.autoTime %= 1;
-    if (s.autoForge && has(s, 4, 0)) {
+    if (s.autoForge && (has(s, 4, 0) || F.has(s, 29))) {
       queue(s, "bar", 50);
       queue(s, "steel", 50);
     }
@@ -1285,9 +1435,15 @@ function simulate(s, dt, emit, away, avoid) {
       if (!s.u.crank) buy(s, shop[1][0]);
       else if (!buy(s, shop[0][0])) buy(s, shop[1][1]);
     }
-    if (s.autoGate && s.depth <= s.record && canGate(s)) gate(s);
+    if (
+      (s.autoGate || (s.flood.auto && F.stars(s, band(s)) === 5)) &&
+      s.depth <= s.record &&
+      canGate(s)
+    )
+      gate(s);
     if (
       s.tide &&
+      !F.active(s, 5) &&
       s.peakDepth >= 75 &&
       s.water >= 0.9 * s.cap &&
       s.shells.reduce((a, b) => a + b, 0) >= 6 &&
@@ -1295,8 +1451,8 @@ function simulate(s, dt, emit, away, avoid) {
     )
       drain(s, 0.4 * s.cap);
   }
-  s.blast = Math.max(0, s.blast - dt);
-  s.hydro = Math.max(0, s.hydro - dt);
+  s.blast = Math.max(0, s.blast - dt * skillRate(s, 54));
+  s.hydro = Math.max(0, s.hydro - dt * skillRate(s, 56));
   s.boost = Math.max(0, s.boost - dt);
   s.holdPressure = Math.max(0, s.holdPressure - dt);
   if (atGate(s) && (s.readyTime > 0 || funded(s))) {
@@ -1339,7 +1495,7 @@ export function offline(s, seconds, now = Date.now()) {
   const before = [s.total, s.trips, s.harvest, s.digs, s.chests.length, s.sent];
   const original = s.gear.active;
   if (s.gear.away >= 0) E.switchKit(s, s.gear.away);
-  const restedRate = E.power(s, 7) ? 0.2 : 0.1;
+  const restedRate = (E.power(s, 7) ? 0.2 : 0.1) * (1 + 0.1 * F.has(s, 51));
   const hold = s.timed,
     waterTime = s.journal.bonusTime;
   s.journal.bonusTime = 0;

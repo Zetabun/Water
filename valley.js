@@ -1,4 +1,5 @@
-import * as S from "./sanctuary.js";
+import { temple } from "./flood-art.js";
+import * as S from "./sanctuary.js?v=0.9.0";
 import * as W from "./world.js";
 
 // Each sprite is drawn in the same low-resolution grid as the valley.
@@ -517,6 +518,10 @@ export function landscape(canvas) {
     for (let x of [5, 24, 202, 221]) if (n >= 2) tree(x, 165, 1.1);
     const v = s.san;
     targets.length = 0;
+    if (s.floods) {
+      temple(c, 135, 54, s.floods, t);
+      targets.push({ x: 135, y: 43, i: 31 });
+    }
     v.homes.forEach((lv, i) => {
       if (!lv) return;
       const [x, y] = lots[i];

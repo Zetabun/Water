@@ -1775,3 +1775,149 @@ textarea {
 #title .floorNum {
   font-size: 4cqw;
 }
+/* The Great Flood */
+#floodTemple canvas,
+#floodFilm {
+  display: block;
+  width: 100%;
+  image-rendering: pixelated;
+  background: #191338;
+}
+#floodFilm {
+  margin: 2cqw auto;
+  max-width: 64dvh;
+}
+#floodPhase {
+  min-height: 6cqw;
+}
+.shrinePage {
+  padding-bottom: 4cqw;
+}
+.shrinePage .tabs {
+  gap: 0;
+  justify-content: space-around;
+  font-size: 4.2cqw;
+}
+.shrinePage .tabs button {
+  flex: 1;
+  padding: 1cqw;
+}
+.shrinePage .barrow {
+  font-size: 4.45cqw;
+  gap: 1cqw;
+}
+.shrinePage .barrow .sprite,
+.branchPicker .sprite {
+  width: 5.5cqw;
+  vertical-align: middle;
+  margin-right: 0.7cqw;
+}
+.shrinePage .sub {
+  margin: 0.9cqw 0;
+}
+.shrinePage .wide {
+  margin-block: 1cqw;
+}
+.branchPicker {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.9cqw;
+  margin: 1.2cqw 2cqw;
+}
+.branchPicker button,
+.blessCard {
+  background: #251f40;
+  border: 2px solid #443960;
+  padding: 1cqw 0.4cqw;
+  font-size: 3.85cqw;
+  min-height: 10cqw;
+}
+.branchPicker button.current {
+  border-color: var(--mint);
+  color: var(--mint);
+}
+.blessCard {
+  padding: 1.6cqw;
+  margin-top: 1cqw;
+}
+.floodOptions {
+  display: flex;
+  gap: 0.7cqw;
+  margin: 1.5cqw;
+}
+.floodOptions .btn {
+  font-size: 4cqw;
+  flex: 1;
+  padding: 1cqw 0.45cqw;
+  min-height: 10cqw;
+}
+.pearlTree {
+  position: relative;
+  margin: 1cqw auto;
+  background: radial-gradient(#372b54, #18132e);
+  width: 95%;
+  aspect-ratio: 100/73;
+  border: 2px solid #514573;
+}
+.pearlTree svg,
+.pearlTree path {
+  pointer-events: none;
+}
+.pearlTree svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.treeNode {
+  z-index: 1;
+  position: absolute;
+  margin: -7.25cqw 0 0 -7.25cqw;
+  width: 14.5cqw;
+  height: 14.5cqw;
+  background: #2c2446;
+  border: 2px solid #675980;
+  box-shadow:
+    inset 0 -1cqw #17112b,
+    0 0 0 2px #17112b;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.treeNode .sprite {
+  width: 9cqw;
+  max-height: 10cqw;
+}
+.treeNode small {
+  position: absolute;
+  bottom: -2cqw;
+  right: -1.5cqw;
+  background: #17112b;
+  border: 1px solid #655981;
+  min-width: 5.5cqw;
+  padding: 0.35cqw;
+  color: var(--gold);
+  font-size: 3.85cqw;
+}
+.treeNode.available {
+  border-color: var(--branch);
+}
+.treeNode.sleep .sprite {
+  filter: grayscale(1);
+  opacity: 0.48;
+}
+.treeNode.queued {
+  background: #805131;
+  border-color: var(--gold);
+}
+.treeNode.built {
+  background: #144d56;
+  border-color: var(--mint);
+}
+.treeNode.built small {
+  color: var(--mint);
+}
+.treeNode.picked {
+  outline: 2px solid #fff7d6;
+  outline-offset: 2px;
+}

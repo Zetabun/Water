@@ -1,5 +1,5 @@
-import * as E from "./equipment.js";
-import { fmt, labels } from "./data.js";
+import * as E from "./equipment.js?v=0.9.0";
+import { fmt, labels } from "./data.js?v=0.9.0";
 
 // Each silhouette uses a common metal, shadow, wood and rarity palette.
 const motifs = [
@@ -395,7 +395,9 @@ export function equipmentUI({
       ) +
       text("How drops work", "sectionTitle") +
       mini(
-        "A cavern win guarantees one item. Drift and reward chests roll 18%, 30%, 55%, 80% or 100% from Wooden to Legendary. Gold rocks roll 1 in 150, geodes 1 in 30, trips 1 in 48, crops 1 in 24, slabs 1 in 16 and bars 1 in 300.",
+        "A cavern win guarantees one item. Drift and reward chests roll " +
+          [0, 1, 2, 3, 4].map((k) => E.chance(s, k) + "%").join(", ") +
+          " from Wooden to Legendary. Gold rocks roll 1 in 150, geodes 1 in 30, trips 1 in 48, crops 1 in 24, slabs 1 in 16 and bars 1 in 300.",
       ) +
       mini(
         "Base rarity odds • 53% Common, 27% Uncommon, 14% Rare, 4.8% Epic, 1.1% Legendary and 0.1% Mythic. Guaranteed Rare or better within " +
@@ -533,6 +535,12 @@ export function equipmentUI({
           fmt(e.scrap) + " scrap • " + fmt(s.gems) + " gems",
           "gearFunds barrow",
         ) +
+        (s.flood.trial === 7
+          ? text(
+              "Bare Hands • Gear effects are disabled for this challenge.",
+              "payout",
+            )
+          : "") +
         (msg ? text(msg, "payout") : "") +
         (view === 1
           ? rack(s, id)

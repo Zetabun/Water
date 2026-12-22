@@ -2,6 +2,26 @@
 
 Mine the rock face, catch water in the shaft and bring a valley back to life. Aquifer is a portrait browser game. Open the play link on a phone or use a mouse on desktop.
 
+## Update 0.9 — The Great Flood
+
+**First flood.** Open gate 100 and visit **Surface → Activities → Pearl shrine**. You can also open the shrine from the quick menu. Gate 100 earns 3 Pearls. In **Tree**, select Crank drill and Copper tools and plan both to start with a second drill and triple base damage. Or keep going to gate 150 for another 2 Pearls plus a first-clear Pearl. Review the payout and next shaft before confirming. Skipping the ceremony has no effect on rewards.
+
+**What changes.** A flood sends the remaining water to the surface. Depth, mining tools, stone, ore, processed materials, the tank and the forge queue restart. The valley, wildlife, research, equipment, local bits, activities, maps, gems, boosts, collections and permanent bonuses stay with you. Each qualifying flood adds one rank. A depth 101 start skips gate 100 and needs gate 150 to flood again.
+
+**Plan a run.** Six branches hold 60 permanent purchases. Buy with saved Pearls or queue a connected path using the pending payout. Your draft clears when you leave. Rerolls and pins save immediately. Faster surveys on familiar floors also increase the rate of guaranteed water and ore.
+
+| Rank | New options |
+|---|---|
+| 1–3 | Tap the valley shrine. Choose one of three blessings from rank 2 and an optional challenge from rank 3. |
+| 4–6 | A gold diamond with a blue core awards up to one extra Pearl per shaft. From rank 5 each flood grants Epic or better equipment. Pin a blessing at rank 6. |
+| 7–12 | Pick an odd or even biome bonus at 7. Get four offers at 8, two selections at 10 and 20% stronger blessings at 12. |
+| 15–25 | The spirit heron speeds up gifts. Legendary blessings can appear from 18. Repeat gates start enabled from 20. The ancient piston adds 20% pump output at 25. |
+| 35 and 50 | Eclipse challenges, then a celestial shrine with a preview of Ascension. Ascension itself is for a future release. |
+
+**Eight challenges.** Trials start at depth 1. Clear Bronze, Silver and Gold in order for each challenge. Eclipse needs its Gold medal and rank 35. The target gates are 100, 150, 250 and 400 for 1, 2, 4 and 5 extra Pearls. Speedrunner allows 35, 60, 100 and 150 minutes respectively, including credited offline time. A win pays when you flood. Repeat wins give Pearls and only the highest medal sets the permanent bonus. Abandon an unfinished challenge from **Flood** to keep your shaft without the challenge reward.
+
+**Mastery and records.** Each cleared biome gains one star per flood, up to five. They add local damage, materials, faster surveys, better ancient seam odds and optional automatic gate opening. Skips earn no stars. In the endless ocean, reach depth 2051. **Records** tracks your last 20 floods and fastest gate times for full depth 1 starts. Older saves keep purchases, ranks and pending gate Pearls. Incomplete statistics for the first migrated shaft are marked partial and excluded from speed records.
+
 ## Update 0.8 — The Living Sanctuary
 
 **Where to start.** Tap the mine title to check your survey and next gate. Open gate 10 and visit **Surface → Friends**. Record the Spring finch, give it a 10 L snack and finish its first request for 15 stone. A level-one Finch lodge costs 40 L and 25 stone and adds the remaining five friendship points for your first companion. Select the finch again and add it to your team for 6% more water from rocks.
@@ -133,7 +153,7 @@ Break touching wet seams or matching ore by hand to chain up to five tiles. Keep
 
 Progress is stored in this browser on this device. Use **Settings → Export save** before clearing browser data or moving devices. Importing replaces the current save. Avoid playing in multiple tabs at once.
 
-New games start with 8 hours of offline production. The base rises to 20 hours at River Town and 40 with the Harbour. Tide clocks add up to 8 hours, for a maximum of 48. Existing saves receive four clock ranks, or eight with the Harbour, preserving their prior limit. Clocks earned during an absence apply to the next one. Drills park after 20 minutes at a funded gate. Other unlocked jobs keep running up to the offline limit. A maximum of six unopened Drift Chests can accumulate. Timed chest boosts pause while away unless enabled in Settings. Wildlife bonuses and event timers always pause.
+New games start with 8 hours of offline production. The base rises to 20 hours at River Town and 40 with the Harbour. Tide clocks add up to 8 hours and the Time branch adds up to 3. The combined limit is 48 hours. Existing saves receive four clock ranks, or eight with the Harbour, preserving their prior limit. Clocks earned during an absence apply to the next one. Drills park after 20 minutes at a funded gate. Other unlocked jobs keep running up to the offline limit. Drift storage starts at six and rises to ten with Deep pockets. Timed chest boosts pause while away unless enabled in Settings. Wildlife bonuses and event timers always pause.
 
 ## Development
 
@@ -143,6 +163,7 @@ Serve the repository root over HTTP, for example with `python -m http.server 800
 - `treasure.js` handles maps, cavern puzzles, chest tiers, discoveries and UTC contracts. `treasure-ui.js` draws the pixel art and menus for them.
 - `sanctuary.js` handles wildlife, residences, gifts and water distribution. `sanctuary-ui.js` draws their menus.
 - `strata.js` draws the biome scenery, rock tiles and matching field guide samples.
+- `flood.js` handles Pearl purchases, forecasts, ranks, trials and flood records. `flood-ui.js` and `flood-art.js` render the shrine, planner and ceremony.
 - `game.js` runs the simulation for live play and offline returns.
 - `art.js` draws the mine, particles, water, garden and fossil boards. The artwork in `art/` supplies scenery and sprites.
 - `equipment.js` handles items, sets, recipes, loadouts and merchant stock. `gear-ui.js` draws the equipment screens and pixel icons.
