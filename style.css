@@ -1452,3 +1452,184 @@ textarea {
   text-align: center;
   padding-bottom: 1.8cqw;
 }
+#statusBar {
+  min-height: 9cqw;
+}
+.buffIcons {
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+  min-width: 0;
+  overflow: hidden;
+}
+#statusBar .buffIcon {
+  width: 9cqw;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+#statusBar .buffIcon .gearIcon,
+#statusBar .buffIcon .sprite {
+  width: 6.3cqw;
+  max-height: 6.7cqw;
+}
+#statusBar .buffMore {
+  padding: 0 1cqw;
+  font-size: 3.6cqw;
+  color: var(--gold);
+}
+.buffText {
+  color: var(--mint);
+}
+.focusedBuff {
+  background: #263851;
+  outline: 1px solid var(--mint);
+}
+.gearPage .tabs {
+  top: 8cqw;
+  padding: 0;
+  justify-content: space-between;
+  gap: 0.8cqw;
+}
+.gearPage .tabs button {
+  min-width: 17cqw;
+}
+.gearPage .row {
+  min-height: 16cqw;
+  padding-inline: 1.4cqw;
+}
+.gearPage .row b,
+.itemHead strong {
+  font-size: 4.6cqw;
+}
+.gearFunds {
+  color: var(--gold);
+  font-size: 4.1cqw;
+  min-height: 10cqw;
+  margin-bottom: 1cqw;
+}
+.kitTabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1cqw;
+  margin: 1cqw 0 2cqw;
+}
+.kitTabs .btn {
+  font-size: 3.7cqw;
+  padding: 0.7cqw;
+}
+.kitGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.3cqw;
+}
+.kitSlot {
+  display: grid;
+  justify-items: center;
+  padding: 0.5cqw 0 1.6cqw;
+  font-size: 3.6cqw;
+  line-height: 1.22;
+  background: #33264a;
+  border: 2px solid #9b87bd;
+  box-shadow: inset 0 -4px #15132a;
+}
+.gearIcon {
+  width: 13cqw;
+  flex: none;
+  display: block;
+  filter: drop-shadow(2px 3px #100a1e);
+}
+.kitSlot.vacant {
+  background: #211c35;
+  border-color: #443758;
+}
+.kitSlot.vacant .gearIcon,
+.silhouette .gearIcon {
+  filter: grayscale(1) brightness(0.63);
+}
+.subtle {
+  color: var(--soft);
+}
+.itemHead {
+  display: flex;
+  align-items: center;
+  gap: 3cqw;
+  background: #2e2144;
+  padding: 2cqw;
+}
+.itemHead .gearIcon {
+  width: 23cqw;
+}
+.sectionTitle {
+  font-size: 4.9cqw;
+  color: var(--gold);
+  padding: 3cqw 1cqw 1cqw;
+}
+.gearShelf {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 0.4cqw;
+}
+.gearShelf .gearIcon {
+  width: 100%;
+}
+.gearShelf button {
+  background: #29223f;
+  padding: 0;
+  border: 1px solid #5a4b74;
+}
+.tradeItem,
+.marketLink {
+  display: flex;
+  align-items: center;
+  gap: 1cqw;
+  color: var(--gold);
+}
+.tradeItem .gearIcon {
+  width: 9cqw;
+}
+.marketLink {
+  width: 100%;
+  justify-content: center;
+  min-height: 9cqw;
+  background: #39253e;
+  margin-top: 1.6cqw;
+}
+.districtInfo .barrow,
+.cropStatus .barrow {
+  font-size: 4.25cqw;
+  margin-top: 1cqw;
+}
+.cropStatus .sub,
+.districtInfo .sub {
+  margin-top: 1.6cqw;
+}
+.bedLinks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.bedLink {
+  background: #251f3c;
+  border: 1px solid #4c4769;
+  padding: 1.5cqw;
+  font-size: 4.2cqw;
+}
+.bedLink .sub {
+  font-size: 3.6cqw;
+}
+#gardenBox {
+  max-width: min(100%, 43cqh);
+  margin: auto;
+}
+.scene.artLoading {
+  position: relative;
+}
+.scene.artLoading::before {
+  content: "Loading artwork…";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  color: var(--green);
+}

@@ -2,6 +2,22 @@
 
 Mine the rock face, catch water in the shaft and bring a valley back to life. Aquifer is a portrait browser game. Open the play link on a phone or use a mouse on desktop.
 
+## Update 0.7 — The travelling merchant
+
+**Water has two jobs.** Open **Surface → Water guide** to see your next district, its unlocks and the remaining litres or gate. Deliveries from releases, gates and overflow increase lifetime restoration and the spendable pool together. Meadow opens at 210 L, Pond at 510 L. Spending pool water never reduces restoration. Deeper mine regions require a completed survey, a full shaft tank and the gate payment.
+
+**Water gardens.** Meadow starts beds A and B with Bluebell and River mint. The soil, shoots, buds, bloom and timer show growth. Both beds share a ten-minute cycle. Auto harvest starts on and replants while you are away, subject to the offline cap. Turn it off to let ripe flowers wait. Tap either ripe bed or **Harvest both**, select reusable seeds by tapping A and B, then tap **Plant both**. Changing a seed mid-cycle asks before restarting both beds. Tend each bed once to save 10% of the cycle. Nursery irrigation spends 25 L at planting for double speed.
+
+Each harvest gives one workshop scrap. Tap pipes to rotate them. With both beds connected to blue channels, matching pairs also earn breeding progress. Three matches unlock a hybrid seed. See **Nursery** for the pairs and repeat rewards. Sun reed unlocks after six harvests.
+
+**Equipment.** Your first Drift Chest or gate 10 grants a starter pick. Returning players keep permanent finds under **Gear → Mastery**. Choose a loadout in **Gear → Kit**, then tap a slot to compare, equip or craft. Fill empty slots chooses the highest main stat for each vacant slot. All four loadouts can share a single copy. Set an away loadout to use during offline production. Your active kit returns on login. Gear, scrap and loadouts survive floods. Tap a small icon under the resource strip for active effects, timers and charges.
+
+- The book tracks 56 designs across eight slots. Wear three or five pieces of a set for +3% or +5% to its specialty. Collect all eight for another permanent +1%. Legendary items have a special power. Mythics combine both Legendary powers for their slot.
+- Each cavern win gives an item. Chests, gold rocks, geodes, expeditions, crops, fossils and smelting can drop gear. See **Gear → Craft** for odds and your guarantees. Every ten successful gear drops include at least one Rare or better, and every sixty include a Legendary or better.
+- Each of five upgrades adds one percentage point to the main stat for 2, 4, 7, 11 and 16 scrap. A different +1% trait costs two gems. Upgrades and traits follow a design across loadouts.
+- Craft from scrap and gems or fuse two identical spare copies plus the gem cost. Both paths keep the original. Salvage turns spares into scrap. Optional auto salvage affects duplicate drops through the chosen rarity and keeps merchant purchases.
+- Visit the striped wagon on the Meadow shore or open **Gear → Trade**. Stock rotates every six hours at 00, 06, 12 and 18 UTC. Each offer can be bought once per visit. Open purchased Golden chests in **Maps → Loot**.
+
 ## Update 0.6 — Treasures of the Deep
 
 Tap **Maps** between Buffs and Gear. A star means a discovery or contract is ready. Your first map comes with the first Drift Chest, after five drill breaks. Returning players who already reached that milestone or opened gate 10 get the same free map. Maps, pieces, discoveries, queued rewards and the current cavern survive a Great Flood.
@@ -35,7 +51,7 @@ Open **Surface** to see the dry basin fill, from the first spring to the Delta. 
 - A breeze adds 5% forge speed. Mist boosts rare mineral odds by 10%.
 - Tap an animal marked **!** or record it under **Wildlife**. Each of the 12 species awards two gems and 90 seconds of +10% drill speed once. Extra sightings of new species extend the timer. Check after dark, in rain and in a breeze.
 
-Tap **Buffs** under the resource strip for timers, charges, pressure effects and current production. **Gear** shows your permanent finds, odds and how many more actions can guarantee a drop. Equipment applies automatically and survives the Great Flood.
+Tap **Buffs** under the resource strip for timers, charges, pressure effects and current production. **Gear → Mastery** shows your permanent finds, odds and how many more actions can guarantee a drop. Mastery applies automatically and survives the Great Flood.
 
 | Source | Find | Chance | Per rank | Maximum |
 |---|---|---|---|---|
@@ -101,7 +117,8 @@ Serve the repository root over HTTP, for example with `python -m http.server 800
 - `treasure.js` handles maps, cavern puzzles, chest tiers, discoveries and UTC contracts. `treasure-ui.js` draws the pixel art and menus for them.
 - `game.js` runs the simulation for live play and offline returns.
 - `art.js` draws the mine, particles, water, garden and fossil boards. The artwork in `art/` supplies scenery and sprites.
-- `world.js` tracks climate, sightings and permanent gear. `valley.js` draws the animated surface and handles wildlife hit testing.
+- `equipment.js` handles items, sets, recipes, loadouts and merchant stock. `gear-ui.js` draws the equipment screens and pixel icons.
+- `world.js` tracks climate, sightings and permanent mastery. `valley.js` draws the animated surface and handles wildlife hit testing.
 - `app.js` handles input, menus, sound and saves.
 
 The custom tabular pixel digits in `art/digits.woff2` cover gate labels and countdowns. To regenerate them run `python tools/digits.py` with FontTools and Brotli installed.

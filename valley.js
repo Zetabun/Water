@@ -520,6 +520,35 @@ export function landscape(canvas) {
           }
         }
     }
+    if (n >= 2) {
+      // Red striped awning on the western bank.
+      oval(17, 132, 16, 3, "#20163277");
+      for (const x of [9, 25]) {
+        oval(x, 130, 4, 4, ink);
+        oval(x, 130, 2, 2, "#ed9941");
+        box(x, 130, 1, 1, cream);
+      }
+      box(3, 110, 29, 18, ink);
+      box(5, 111, 25, 15, "#88452e");
+      box(6, 113, 23, 10, "#321931");
+      box(4, 123, 27, 2, "#ffd470");
+      for (let j = 0; j < 7; j++) {
+        const col = j % 2 ? "#f45657" : "#ffecab";
+        box(3 + j * 4, 106, 4, 9, col);
+        box(2 + j * 4, 112, 4, 4, col);
+      }
+      box(5, 105, 24, 2, ink);
+      box(8, 103, 18, 2, "#e35653");
+      for (const [x, col] of [
+        [7, "#5df5e6"],
+        [13, "#ffbb34"],
+        [20, "#db92ff"],
+      ]) {
+        box(x, 119, 4, 4, col);
+        box(x + 1, 118, 2, 1, cream);
+        box(x + 1, 120, 1, 1, "white");
+      }
+    }
     targets.length = 0;
     W.species.forEach((_, i) => {
       if (!W.present(s, n, i)) return;

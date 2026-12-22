@@ -1,7 +1,15 @@
-import * as T from "./treasure.js";
-import { treasureUI, lootText } from "./treasure-ui.js";
+import * as E from "./equipment.js";
+import {
+  equipmentUI,
+  info as gearInfo,
+  trait,
+  describe,
+  sprite as gearSprite,
+} from "./gear-ui.js";
+import * as T from "./treasure.js?v=0.7.0";
+import { treasureUI, lootText } from "./treasure-ui.js?v=0.7.0";
 import * as W from "./world.js";
-import { landscape } from "./valley.js";
+import { landscape } from "./valley.js?v=0.7.0";
 import { playClip, silence } from "./clips.js";
 import * as L from "./living.js";
 import * as J from "./journal.js";
@@ -29,8 +37,8 @@ import {
   clock,
   iconFor,
   raw,
-} from "./data.js?v=0.6.0";
-import * as G from "./game.js?v=0.6.0";
+} from "./data.js?v=0.7.0";
+import * as G from "./game.js?v=0.7.0";
 import {
   icon,
   crop,
@@ -38,7 +46,7 @@ import {
   atlas,
   mineScreen,
   activityArt,
-} from "./art.js?v=0.6.0";
+} from "./art.js?v=0.7.0";
 const $ = (q) => document.querySelector(q);
 const hud = $("#hud"),
   panel = $("#panel"),
@@ -348,6 +356,130 @@ function activityFind() {
     "foundBanner",
   );
 }
+let gearTab = 0,
+  gearView = 0,
+  gearId = 0,
+  gearMsg = "",
+  gearOrigin = 0,
+  focusBuff = "";
+const locker = equipmentUI({
+  action,
+  btn,
+  text,
+  row,
+  rows,
+  line,
+  caption,
+  mini,
+  tabs,
+  bar,
+});
+function openGear(n = 0) {
+  gearTab = n;
+  gearView = 0;
+  gearMsg = "";
+  gearOrigin = 0;
+  s.gear.unread = 0;
+  pop("equipment");
+}
+function gearAction(a, i, j) {
+  const e = s.gear;
+  gearMsg = "";
+  function result(ok, good, bad = "Not enough scrap or gems") {
+    gearMsg = ok ? good : bad;
+    if (ok) chime();
+  }
+  switch (a) {
+    case "gearTab":
+      openGear(i);
+      return;
+    case "gearBack":
+      if (gearView === 2 && gearOrigin === 1) {
+        gearView = 1;
+        gearId = E.slot(gearId);
+      } else gearView = 0;
+      break;
+    case "inspect":
+      gearOrigin = gearView === 1 ? 1 : 0;
+      gearView = 2;
+      gearId = i;
+      break;
+    case "rack":
+      gearView = 1;
+      gearId = i;
+      break;
+    case "kitStats":
+      gearView = 3;
+      break;
+    case "fillKit":
+      gearMsg = "Equipped " + E.fill(s) + " items in " + E.kitNames[e.active];
+      chime();
+      break;
+    case "wearKit":
+      E.switchKit(s, i);
+      break;
+    case "autoKit":
+      e.away = ((e.away + 2) % 5) - 1;
+      break;
+    case "autoScrap":
+      e.auto = ((e.auto + 2) % 4) - 1;
+      break;
+    case "wear":
+      E.equip(s, i);
+      gearMsg =
+        E.kit(s)[E.slot(i)] === i
+          ? "Equipped " + E.name(i)
+          : "Removed " + E.name(i);
+      chime();
+      break;
+    case "improve":
+      result(
+        E.improve(s, i),
+        "Upgraded • " + gearInfo(s, i),
+        "Need more scrap. Harvest crops or salvage a spare.",
+      );
+      break;
+    case "retune":
+      result(E.reroll(s, i), "New trait • " + trait(s, i), "Need 2 gems");
+      break;
+    case "recycle":
+      result(
+        E.salvage(s, i),
+        "Recovered " + E.scrapValue(i) + " scrap",
+        "Last copy protected",
+      );
+      break;
+    case "make":
+    case "fuse":
+      result(
+        E.craft(s, i, a === "fuse"),
+        "Crafted " + E.name(i),
+        a === "fuse"
+          ? "Need two identical spares and the gem cost."
+          : "Check the previous design, scrap and gem costs.",
+      );
+      e.unread = 0;
+      break;
+    case "trade": {
+      const [id, key, cost] = E.offers(s, j)[i];
+      result(
+        E.buy(s, j, i),
+        id < 0
+          ? id === -1
+            ? "+5 workshop scrap"
+            : "Golden chest saved in Maps → Loot"
+          : "Bought " + E.name(id),
+        j !== E.period()
+          ? "The merchant just refreshed."
+          : "Need " + cost + " " + labels[key],
+      );
+      e.unread = 0;
+      break;
+    }
+  }
+  if (!["autoScrap", "autoKit"].includes(a)) dialog.scrollTop = 0;
+}
+
 let buffsTab = 0;
 const mult = (n) => Number(n.toFixed(2)) + "×";
 function activeBuffs() {
@@ -437,33 +569,74 @@ function activeBuffs() {
   if (G.rowsUnder(s))
     add(
       "Submerged",
-      "50% more water in flooded rows",
+      50 + E.bonus(s, 3) + "% more water in flooded rows",
       G.rowsUnder(s) + (G.rowsUnder(s) === 1 ? " row" : " rows"),
       "shell",
     );
   if (s.water >= s.cap * 0.75)
     add("Deep water", "50% more rare mineral spawns", "75%+", "gem");
   for (let i of s.equip) add(relics[i][0], relics[i][1], "Equipped", "relics");
+  for (const i of E.kit(s))
+    if (i >= 0)
+      add(
+        E.name(i),
+        describe(s, i) +
+          " • " +
+          trait(s, i) +
+          (E.special(i) ? " • " + E.special(i) : ""),
+        "Equipped",
+        i,
+      );
+  E.families.forEach((family, f) => {
+    const worn = E.setBonus(E.suited(s, f)),
+      permanent = Number(E.collected(s, f) === 8);
+    if (worn + permanent)
+      add(
+        family + " set",
+        "+" +
+          (worn + permanent) +
+          "% " +
+          E.stats[E.familyStat[f]] +
+          (permanent ? " • Includes +1% collection bonus" : ""),
+        worn ? E.suited(s, f) + " worn" : "Collected",
+        "gear",
+      );
+  });
   return list;
 }
+const buffArt = (img) =>
+  typeof img === "number" ? gearSprite(img) : icon(img);
 function buffBar() {
   const list = activeBuffs(),
-    w = s.world,
-    lead = list[0];
-  const tag = lead
-    ? '<span class="buffLabel">' + lead.name + " " + lead.tag + "</span>"
-    : "None active";
+    w = s.world;
   paint(
     $("#statusBar"),
-    action(
-      "buffs",
-      '<span class="green">Buffs' +
-        (list.length ? " " + list.length : "") +
-        "</span>" +
-        tag +
-        (list.length > 1 ? " +" + (list.length - 1) : ""),
-      "buffLink",
-      "Active buffs",
+    text(
+      action(
+        "buffs",
+        list[0]?.tag.match(/^\d{1,2}:\d{2}$/)
+          ? list[0].tag
+          : list.length
+            ? "Buffs"
+            : "Buffs ›",
+        "buffText",
+        "Active buffs",
+      ) +
+        list
+          .slice(0, 3)
+          .map(({ name, tag, img }, i) =>
+            action("buffIcon:" + i, buffArt(img), "buffIcon", name + " " + tag),
+          )
+          .join("") +
+        (list.length > 3
+          ? action(
+              "buffs",
+              "+" + (list.length - 3),
+              "buffMore",
+              "All active buffs",
+            )
+          : ""),
+      "buffIcons",
     ) +
       action(
         "hunt",
@@ -478,14 +651,14 @@ function buffBar() {
       ) +
       action(
         "gear",
-        w.newCount ? "★ Gear +" + w.newCount : "Gear ›",
-        w.newCount ? "gold" : "green",
-        "Permanent gear",
+        s.gear.unread || w.newCount ? "★ Gear" : "Gear ›",
+        s.gear.unread || w.newCount ? "gold" : "green",
+        "Gear and loadouts",
       ),
   );
 }
 function buffsUI() {
-  const header = tabs(["Active", "Gear", "Stats"], buffsTab, "buffTab");
+  const header = tabs(["Active", "Mastery", "Stats"], buffsTab, "buffTab");
   const w = s.world;
   if (buffsTab === 1) {
     const newest = w.log[0];
@@ -574,6 +747,8 @@ function buffsUI() {
         ["Medal damage", "+" + s.journal.power * 0.5 + "%"],
         ["Cavern water", "+" + T.mastery(s) + "%"],
         ["Pick edge", "+" + W.effect(s, W.PICK) + "%"],
+        ["Loadout pick", "+" + E.bonus(s, 0) + "%"],
+        ["Stored overflow", fmt(s.gear.reserve) + " L"],
         ["Offline limit", G.limit(s) + "h"],
       ]
         .map(([name, v]) => line(name, text(v, "green"), "line box"))
@@ -582,16 +757,18 @@ function buffsUI() {
         "Fractional damage accumulates across hits. Submerged water bonuses apply per tile.",
       )
     );
-  const effects = activeBuffs();
+  const effects = activeBuffs().sort(
+    (a, b) => Number(b.name === focusBuff) - Number(a.name === focusBuff),
+  );
   return (
     header +
     (effects.length
       ? effects
           .map(({ name, description, tag, img }) =>
             text(
-              line(icon(img) + " " + name, tag, "barrow green") +
+              line(buffArt(img) + " " + name, tag, "barrow green") +
                 mini(description),
-              "box",
+              name === focusBuff ? "box focusedBuff" : "box",
             ),
           )
           .join("")
@@ -631,7 +808,10 @@ valleyCanvas.onclick = (e) => {
   const i = valley.hit(x, y);
   enableAudio();
   if (i != null) sight(i);
-  else if (G.town(s) && x > 63 && x < 100 && y > 90 && y < 133) go("River");
+  else if (G.town(s) >= 2 && x >= 1 && x <= 42 && y >= 102 && y <= 142) {
+    openGear(3);
+    save();
+  } else if (G.town(s) && x > 63 && x < 100 && y > 90 && y < 133) go("River");
   else if (!G.town(s))
     toast("Fill your tank and open gate 10 to restore the spring.");
   else toast("Tap an animal marked ! or visit Wildlife.");
@@ -740,7 +920,12 @@ function waterSteps() {
   const high = G.threshold(s) * 100;
   return [
     [25, "Pressure spins drills 10% faster."],
-    [50, "The bottom row floods. Wet rocks there give 50% more water."],
+    [
+      50,
+      "The bottom row floods. Wet rocks there give " +
+        (50 + E.bonus(s, 3)) +
+        "% more water.",
+    ],
     [
       high,
       "A second row floods. Keep breaking submerged rocks to grow shells.",
@@ -762,7 +947,7 @@ function nextWater() {
   if (pct(s) < 50) return "50% → flood bottom row";
   if (pct(s) < high) return high + "% → flood row 2";
   if (pct(s) < 75) return "75% → more rare rocks";
-  return "Rare ×" + G.rareMultiplier(s) + " • Full → +25%";
+  return "Rare ×" + Number(G.rareMultiplier(s).toFixed(2)) + " • Full → +25%";
 }
 function waterGuide() {
   const n = G.town(s),
@@ -822,6 +1007,7 @@ function waterGuide() {
       s.record < 10 ? "Check gate progress" : "Preview a release",
       "wide mint",
     ) +
+    btn("surfaceGuide", "Surface districts & irrigation", "wide ghost") +
     btn("close", "Back", "wide ghost")
   );
 }
@@ -844,7 +1030,7 @@ function releasePreview() {
     next = G.town(after);
   return (
     caption(
-      "Choose how much water to KEEP. Send the rest to the surface for restoration and irrigation.",
+      "Choose how much to KEEP. Sent litres permanently unlock districts and refill your spendable pool.",
     ) +
     text(
       [0.7, 0.4, 0.1]
@@ -860,11 +1046,12 @@ function releasePreview() {
       ["Flooded rows", rows(s) + " → " + rows(after)],
       [
         "Rare chance",
-        G.rareMultiplier(s) + "× → " + G.rareMultiplier(after) + "×",
+        mult(G.rareMultiplier(s)) + " → " + mult(G.rareMultiplier(after)),
       ],
       ["Shells collected", shells],
       ["Loot", "+" + ore + " " + labels[raw(s.region)]],
       ["Sent to surface", "+" + fmt(litres) + " L"],
+      ["Pool after release", fmt(after.pool) + " L"],
     ]
       .map(([a, b]) => line(a, b, "line box"))
       .join("") +
@@ -973,7 +1160,11 @@ function coach() {
       "Pressure • drills +10%",
       "Keep at least " + fmt(s.cap / 4) + " L for faster drills",
     ],
-    [50, "Bottom row flooded", "Wet rocks below give 50% more water"],
+    [
+      50,
+      "Bottom row flooded",
+      "Wet rocks below give " + (50 + E.bonus(s, 3)) + "% more water",
+    ],
     [
       high,
       "Second row flooded",
@@ -1413,7 +1604,7 @@ function livingUI() {
     );
   return (
     body +
-    line("Rare mineral chance", G.rareMultiplier(s) + "×", "box line") +
+    line("Rare mineral chance", mult(G.rareMultiplier(s)), "box line") +
     btn("go:Mine", "Return to mine", "wide ghost")
   );
 }
@@ -1609,27 +1800,99 @@ function forgeUI() {
     ]);
   return scene + info + tabs(["Smelt", "Tools", "Queue"]) + body;
 }
+const districtGates = [10, 0, 0, 0, 0, 150, 250, 400];
+const districtPerks = [
+  "Permanent drill and river boat",
+  "Gardens, merchant and Meadow orders",
+  "Hatchery and survey pier",
+  "Longer overdrive or faster forge",
+  "20h base offline time and auto smelting",
+  "Extra water or faster breeding",
+  "Harbour for 40h base offline time",
+  "Trade port and observatory",
+];
+function surfaceGuide() {
+  const n = G.town(s);
+  return (
+    text(
+      "Lifetime deliveries • " +
+        fmt(s.sent) +
+        " L" +
+        mini(
+          "Water sent through mine gates, releases and overflow permanently restores surface districts. Spending water never rolls back a district.",
+        ),
+      "box",
+    ) +
+    text(
+      "Irrigation pool • " +
+        fmt(s.pool) +
+        " L" +
+        mini(
+          "The same deliveries fill this spendable pool. Use 25 L for faster garden growth or a Meadow order. A survey pier uses 75 L per sample.",
+        ),
+      "box",
+    ) +
+    text(
+      "Underground regions" +
+        mini(
+          "Finish the survey, fill the mine tank and pay the gate cost to reach a deeper region. Later districts also require a gate.",
+        ),
+      "box",
+    ) +
+    towns
+      .map((name, i) =>
+        text(
+          line(
+            (i < n ? "✓ " : "") + name,
+            fmt(thresholds[i]) +
+              " L" +
+              (districtGates[i] ? " • Gate " + districtGates[i] : ""),
+          ) + mini(districtPerks[i]),
+          "box " + (i === n ? "green" : ""),
+        ),
+      )
+      .join("") +
+    btn("go:Surface", "Visit surface", "wide mint")
+  );
+}
 function surfaceUI() {
   let n = G.town(s),
     gate = thresholds[n],
     pr = projects[sel];
   const map = '<div id="valley"></div>';
-  const lockDepth = [0, 0, 0, 0, 0, 150, 250, 400][n];
-  let info = text(
+  const lockDepth = districtGates[n],
+    needed = gate ? Math.max(0, Math.ceil(gate - s.sent)) : 0;
+  const info = text(
     line(
-      icon("water") + " Water delivered",
+      "Lifetime delivered",
       fmt(s.sent) + (gate ? " / " + fmt(gate) : "") + " L",
     ) +
       bar(s.sent, gate || s.sent) +
       line(
-        gate
-          ? s.sent >= gate
-            ? "Open gate " + lockDepth
-            : "Next district"
-          : "Valley restored",
-        towns[n] || "8 / 8",
-      ),
-    "box",
+        n === 8 ? "Valley restored" : towns[n],
+        (needed ? fmt(needed) + " L left" : "") +
+          (lockDepth > s.record
+            ? (needed ? " + " : "") + "Gate " + lockDepth
+            : ""),
+        "barrow gold",
+      ) +
+      mini(
+        n < 8
+          ? districtPerks[n]
+          : "Keep sending water for irrigation, orders and research.",
+      ) +
+      line(
+        "Spendable pool • " + fmt(s.pool) + " L",
+        action("surfaceGuide", "Water guide ›", "green"),
+      ) +
+      (n >= 2
+        ? action(
+            "merchant",
+            icon("crate") + " Travelling merchant ›",
+            "marketLink",
+          )
+        : ""),
+    "box districtInfo",
   );
   let body = "";
   if (tab === 3) body = wildlifeUI(n);
@@ -1975,98 +2238,264 @@ function riverUI() {
   );
 }
 const flowerIcon = ["flower", "leaf", "tree", "lily", "leaf", "flower", "lily"];
+const cropColors = [
+  "#70baff",
+  "#75ef9d",
+  "#ffe365",
+  "#b99aff",
+  "#5ae6d6",
+  "#ffd9ad",
+  "#ff81bc",
+];
+const gardenRewards = ["+2 scrap", " +4 boat notes", "+2 rubbings", "+1 gem"];
+function gardenResult() {
+  const g = s.garden;
+  return (
+    "+1 scrap" +
+    (g.last < 0
+      ? ""
+      : " • " +
+        flowers[g.last + 3] +
+        " +" +
+        g.matched +
+        (g.bonus ? " • " + gardenRewards[g.last] : ""))
+  );
+}
 function gardenUI() {
-  let id = pairs.findIndex(
-      ([a, b]) => s.plants.includes(a) && s.plants.includes(b),
-    ),
-    net = G.irrigated(s);
-  let connected = net.has(2) && net.has(7),
-    available = (i) =>
-      i < 2 || (i === 2 && s.harvest >= 6) || (i >= 3 && s.breeds[i - 3] >= 3);
-  let body =
-    text(
-      icon(flowerIcon[s.plants[0]]) +
-        " + " +
-        icon(flowerIcon[s.plants[1]]) +
-        " → " +
-        icon(id < 0 ? "question" : flowerIcon[id + 3]),
-      "center recipe",
-    ) +
-    summary(
-      id < 0
-        ? "No hybrid"
-        : flowers[id + 3] +
-            mini(
-              (connected ? "" : "Connect both • ") +
-                Math.min(3, s.breeds[id]) +
-                "/3 matches",
-            ),
-      btn("rotate", "↻ Rotate"),
+  const id = G.hybrid(s),
+    net = G.irrigated(s),
+    connected = net.has(2) && net.has(7),
+    ready = G.ripe(s),
+    on = s.gardenOn;
+  const stage = ready
+    ? "Ripe"
+    : !on
+      ? "Empty"
+      : s.plantTime / G.cropDuration(s) < 0.2
+        ? "Seeded"
+        : s.plantTime / G.cropDuration(s) < 0.55
+          ? "Sprouting"
+          : s.plantTime / G.cropDuration(s) < 0.85
+            ? "Growing"
+            : "Budding";
+  const title = sceneTitle("Water gardens");
+  if (G.town(s) < 2)
+    return (
+      title +
+      '<div id="gardenBox"></div>' +
+      lock("Restore Meadow • send 210 L to the surface.")
     );
+  const beds = text(
+    s.plants
+      .map((f, j) =>
+        action(
+          "bed:" + j,
+          '<span style="color:' +
+            cropColors[f] +
+            '">' +
+            (j ? "B" : "A") +
+            " • " +
+            flowers[f] +
+            "</span>" +
+            mini(
+              ready
+                ? "Tap to harvest"
+                : !on
+                  ? "Choose seeds"
+                  : (net.has(j ? 7 : 2) ? "Connected" : "Dry pipe") + " ›",
+            ),
+          "bedLink",
+        ),
+      )
+      .join(""),
+    "bedLinks",
+  );
+  const controls = text(
+    line(
+      stage +
+        (on && !ready ? " • " + clock(G.cropDuration(s) - s.plantTime) : ""),
+      ready
+        ? btn("collect", "Harvest both", "mint")
+        : !on
+          ? btn("plant", "Plant both", "mint")
+          : action("gardenHelp", "How to grow ›", "green"),
+    ) +
+      bar(on ? s.plantTime : 0, G.cropDuration(s)) +
+      line(
+        s.fed ? "Irrigated • 2×" : "Free spring",
+        "Auto harvest " + toggler("toggle:autoPlant", s.autoPlant),
+      ) +
+      mini(
+        ready
+          ? "Tap a ripe bed to harvest both."
+          : !on
+            ? "Choose seeds for A and B. Plant both to start."
+            : s.autoPlant
+              ? "Both beds harvest and replant automatically. Tap a bed to tend it."
+              : "When ripe, tap either bed to collect both crops.",
+      ) +
+      (s.harvest
+        ? mini(
+            "Harvests " +
+              fmt(s.harvest) +
+              (s.garden.last === -2 ? "" : " • Last " + gardenResult()),
+          )
+        : ""),
+    "box cropStatus",
+  );
+  const pair =
+    id < 0
+      ? "Choose a pair in Nursery"
+      : flowers[id + 3] + " • " + (s.breeds[id] % 3) + " / 3";
+  let body = text(
+    line(
+      connected ? "Both linked" : "Connect both beds",
+      btn("gardenHelp", "Guide", "ghost"),
+    ) +
+      mini(
+        "Tap pipes to rotate. Blue channels must reach A and B for a hybrid. " +
+          (!net.has(7) && net.has(11) && s.channels[11] === 12
+            ? "Rotate the pipe below B once."
+            : ""),
+      ) +
+      line("Hybrid", pair) +
+      mini(
+        "Every harvest gives 1 workshop scrap. Matching pairs also advance the hybrid.",
+      ),
+    "box",
+  );
   if (tab === 1)
     body =
-      caption("Choose bed, then seed") +
-      text(
-        s.plants
-          .map((f, j) =>
-            btn("select:" + j, flowers[f], j === sel ? "mint" : "ghost"),
-          )
-          .join(""),
-        "center",
-      ) +
-      text(
-        flowers
-          .map((a, j) =>
-            card(
-              "seed:" + j,
-              icon(flowerIcon[j]) + a,
-              available(j) ? "Plant" : j === 2 ? "6 harvests" : "Breed first",
-            ),
-          )
-          .join(""),
-        "grid",
-      );
+      caption("Tap a bed to select its seed.") +
+      beds +
+      btn("gardenHelp", "Seed and harvest guide", "wide ghost");
   if (tab === 2)
-    body = rows([
-      row(
-        "leaf",
-        "Harvests",
-        s.harvest + " crops",
-        btn("plant", s.gardenOn ? "Growing" : "Plant"),
-      ),
-      row(
-        "water",
-        "Irrigate",
-        "25 L per faster crop",
-        toggler("toggle:irrigate", s.irrigate),
-      ),
-      ...pairs.map(([a, b], j) =>
+    body =
+      rows([
         row(
-          flowerIcon[j + 3],
-          flowers[j + 3],
-          flowers[a] + " + " + flowers[b],
-          text(s.breeds[j] + "/3", "green"),
+          "water",
+          "Irrigate next crop",
+          "25 L from pool • half the time<br>" + fmt(s.pool) + " L left",
+          toggler("toggle:irrigate", s.irrigate),
         ),
-      ),
-    ]);
+        ...pairs.map(([a, b], i) =>
+          row(
+            flowerIcon[i + 3],
+            flowers[i + 3],
+            flowers[a] +
+              " + " +
+              flowers[b] +
+              "<br>Every 3 matches • " +
+              gardenRewards[i],
+            text(
+              s.breeds[i] >= 3 ? "✓ " + s.breeds[i] : s.breeds[i] + "/3",
+              "green",
+            ),
+          ),
+        ),
+      ]) +
+      caption(
+        "Three matches unlock the hybrid as a seed. Sun reed opens at 6 harvests. Mist lily also improves large water drops.",
+      );
   return (
-    sceneTitle("Water gardens") +
+    title +
     '<div id="gardenBox"></div>' +
-    text(
-      line(
-        "Next harvest",
-        s.gardenOn ? clock(G.cropDuration(s) - s.plantTime) : "Paused",
-      ) +
-        bar(s.plantTime, G.cropDuration(s)) +
-        line(
-          icon("water") + (s.fed ? " Irrigation" : " Free spring"),
-          "Auto plant " + toggler("toggle:autoPlant", s.autoPlant),
-        ),
-      "box",
-    ) +
-    tabs(["Layout", "Seeds", "Nursery"]) +
-    (G.town(s) >= 2 ? body : lock("Restore the Meadow with 210 L."))
+    controls +
+    (tab === 1 ? "" : beds) +
+    tabs(["Pipes", "Seeds", "Nursery"]) +
+    body
   );
+}
+function gardenHelp() {
+  return (
+    caption(
+      "Both beds share one timer. They start with Bluebell and River mint in the Meadow.",
+    ) +
+    [
+      [
+        "1 • Plant",
+        "Tap bed A or B to choose a reusable seed. Changing seed restarts both beds. Soil shows new seeds, shoots, leaves, buds and finally open flowers.",
+      ],
+      [
+        "2 • Grow",
+        "Free spring water grows every crop in 10 minutes. Nursery irrigation spends 25 L from the surface pool at planting for 5 minutes. Research makes both faster. Tend each bed once to trim another 10%.",
+      ],
+      [
+        "3 • Harvest",
+        "With auto harvest on, both flowers are collected and replanted immediately, even offline. Switch it off to pick ripe blooms yourself. Each harvest yields 1 scrap for Gear and can drop equipment.",
+      ],
+      [
+        "4 • Breed",
+        "Tap a pipe to rotate it. Connect both beds to the blue inlet at harvest for a hybrid match. The nursery lists combinations and payouts. Unconnected beds still grow.",
+      ],
+    ]
+      .map(([a, b]) => text(a + mini(b), "box"))
+      .join("") +
+    btn("close", "Back to garden", "mint wide")
+  );
+}
+let bed = 0,
+  pendingSeed = -1;
+function seedPicker() {
+  const growing = s.gardenOn;
+  return (
+    caption(
+      (growing ? "Growing " : "Selected ") +
+        flowers[s.plants[bed]] +
+        " • " +
+        (bed ? "B" : "A"),
+    ) +
+    (growing
+      ? btn(
+          "tend",
+          s.garden.tended & (1 << bed)
+            ? "Already tended"
+            : "Tend • save 10% of grow time",
+          "wide " + (s.garden.tended & (1 << bed) ? "ghost" : "mint"),
+        )
+      : "") +
+    (pendingSeed >= 0
+      ? text(
+          "Plant " +
+            flowers[pendingSeed] +
+            "?" +
+            mini(
+              "This restarts the shared timer for both beds. Current irrigation carries over.",
+            ) +
+            btn("confirmSeed", "Restart and plant", "wide mint") +
+            btn("cancelSeed", "Keep growing", "wide ghost"),
+          "cache",
+        )
+      : mini("Seeds are reusable. Change one bed at a time.") +
+        rows(
+          flowers.map((name, i) =>
+            row(
+              flowerIcon[i],
+              '<span style="color:' + cropColors[i] + '">' + name + "</span>",
+              G.seedOpen(s, i)
+                ? "Available"
+                : i === 2
+                  ? "Reach 6 harvests"
+                  : "Breed in Nursery",
+              btn(
+                "seed:" + i,
+                s.plants[bed] === i
+                  ? "Selected"
+                  : G.seedOpen(s, i)
+                    ? "Choose"
+                    : "Locked",
+                s.plants[bed] === i ? "mint" : "ghost",
+              ),
+            ),
+          ),
+        ))
+  );
+}
+function pickCrop() {
+  if (!G.collect(s)) return;
+  lastCrop = s.harvest;
+  chime();
+  toast("Picked both • " + gardenResult(), 3000);
 }
 const count = (n) => n.toString(2).split("1").length - 1;
 function fossilUI() {
@@ -2307,6 +2736,8 @@ const views = {
   Shrine: shrineUI,
   Guide: guideUI,
 };
+// Start loading the garden sprite sheet as soon as its district opens.
+let gardenSheet;
 const board = document.createElement("canvas");
 board.width = 887;
 function render() {
@@ -2330,6 +2761,10 @@ function render() {
     if (!box.contains(valleyCanvas)) box.append(valleyCanvas);
     drawValley();
   }
+  if (!gardenSheet && G.town(s) >= 2) {
+    gardenSheet = atlas("Gardens");
+    gardenSheet.addEventListener("load", on, { once: true });
+  }
   const garden = page === "Gardens";
   if (garden || page === "Fossils") {
     const h = garden ? 824 : 776;
@@ -2337,6 +2772,7 @@ function render() {
     const target = garden ? $("#gardenBox") : $("#fossilBox");
     target.className = "scene";
     if (!target.contains(board)) target.append(board);
+    target.classList.toggle("artLoading", !atlas(page).complete);
     activityArt(board, s, page, cell);
   }
   if (dialog.open && modal !== "backup" && modal !== "load") showDialog();
@@ -2350,7 +2786,19 @@ function showDialog() {
     t = G.tank(s),
     a = areas[G.band(s)];
   const pair = (n, v) => line(n, text(v, "green"), "line box");
-  if (modal === "hunt") {
+  if (modal === "seedPicker") {
+    h = "Choose seeds";
+    body = seedPicker();
+  } else if (modal === "gardenHelp") {
+    h = "Growing flowers";
+    body = gardenHelp();
+  } else if (modal === "surfaceGuide") {
+    h = "Water and districts";
+    body = surfaceGuide();
+  } else if (modal === "equipment") {
+    h = "Equipment";
+    body = locker(s, gearTab, gearView, gearId, gearMsg);
+  } else if (modal === "hunt") {
     h = "Treasure maps";
     body = text(treasure.hub(s, huntTab, huntMessage), "treasureHub");
   } else if (modal === "cavern") {
@@ -2394,7 +2842,9 @@ function showDialog() {
       ) +
       text(
         icon("water") +
-          " Keep water for faster drills. At 50%, submerged rocks yield 50% more water.",
+          " Keep water for faster drills. At 50%, submerged rocks yield " +
+          (50 + E.bonus(s, 3)) +
+          "% more water.",
         "copy",
       ) +
       text(
@@ -2507,7 +2957,7 @@ function showDialog() {
   } else if (modal === "settings") {
     h = "Aquifer";
     body =
-      caption("Water Miner • 0.6 • Local save") +
+      caption("Water Miner • 0.7 • Local save") +
       btn("welcome", "Replay onboarding", "wide mint") +
       btn("goals", "Goals, medals & tips", "wide ghost") +
       btn("living", "Discoveries & events", "wide ghost") +
@@ -2973,8 +3423,7 @@ board.onclick = (e) => {
     if (col < 0 || r < 0 || col > 3 || r > 3) return;
     cell = r * 4 + col;
     if (s.channels[cell] === -1) {
-      tab = 1;
-      sel = cell === 2 ? 0 : 1;
+      run("bed:" + (cell === 2 ? 0 : 1));
     } else if (s.channels[cell] > 0) run("rotate");
   } else if (page === "Fossils" && s.record >= 50) {
     let col = Math.floor((x - 80) / 121),
@@ -3000,6 +3449,28 @@ function run(str) {
     j = +val;
   on();
   tone(395, 0.055, 0.012, "square", 435);
+  if (
+    modal === "equipment" &&
+    [
+      "gearTab",
+      "gearBack",
+      "inspect",
+      "rack",
+      "kitStats",
+      "fillKit",
+      "wearKit",
+      "autoKit",
+      "autoScrap",
+      "wear",
+      "improve",
+      "retune",
+      "recycle",
+      "make",
+      "fuse",
+      "trade",
+    ].includes(a)
+  )
+    return gearAction(a, i, j);
   if (a === "go") {
     go(arg);
     return;
@@ -3087,10 +3558,17 @@ function run(str) {
       chime();
       break;
     case "settle": {
-      const msg = T.settle(s);
+      const completed = s.treasure.run,
+        msg = T.settle(s);
       if (msg) {
         chime();
-        hunt(0, msg);
+        hunt(
+          0,
+          msg +
+            (T.won(completed)
+              ? " • Gear found! " + E.name(s.gear.log[0][0])
+              : ""),
+        );
       }
       break;
     }
@@ -3099,10 +3577,18 @@ function run(str) {
       break;
     case "takeAll": {
       const count = Math.min(100, T.chestCount(s));
-      const stats = snapshot();
+      const stats = snapshot(),
+        total = s.gear.total;
       for (let x = 0; x < count; x++) if (!G.take(s, -1)) break;
       chime();
-      hunt(3, count + " chests opened • " + changes(stats).join(" • "));
+      hunt(
+        3,
+        count +
+          " chests opened • " +
+          (s.gear.total - total) +
+          " gear drops • " +
+          changes(stats).join(" • "),
+      );
       break;
     }
     case "begin":
@@ -3113,11 +3599,19 @@ function run(str) {
       go("Mine");
       if (a === "begin" && s.total) pop("waterInfo");
       break;
+    case "buffIcon":
     case "buffs":
+      focusBuff = a === "buffIcon" ? activeBuffs()[i]?.name : "";
       buffsTab = 0;
       pop("buffs");
       break;
     case "gear":
+      openGear();
+      break;
+    case "merchant":
+      openGear(3);
+      break;
+    case "master":
       buffsTab = 1;
       s.world.newCount = 0;
       pop("buffs");
@@ -3396,18 +3890,68 @@ function run(str) {
       tone(580, 0.09, 0.04, "sine", 820);
       break;
     }
+    case "bed":
+      if (G.ripe(s)) {
+        pickCrop();
+        break;
+      }
+      bed = i;
+      pendingSeed = -1;
+      cell = bed ? 7 : 2;
+      pop("seedPicker");
+      break;
     case "seed":
-      if (
-        i < 2 ||
-        (i === 2 && s.harvest >= 6) ||
-        (i >= 3 && s.breeds[i - 3] >= 3)
-      ) {
-        s.plants[sel] = i;
-        toast("Planted " + flowers[i]);
-      } else toast("Seed still locked");
+      if (!G.seedOpen(s, i)) return toast("See Nursery for unlocks");
+      if (s.plants[bed] === i) {
+        close();
+        break;
+      }
+      if (s.gardenOn) {
+        pendingSeed = i;
+        dialog.scrollTop = 0;
+        break;
+      }
+      s.plants[bed] = i;
+      close();
+      toast("Selected " + flowers[i] + " • Tap Plant both");
+      break;
+    case "confirmSeed":
+      if (G.plant(s, bed, pendingSeed)) {
+        chime();
+        close();
+        toast("Planted " + flowers[pendingSeed] + " • Both beds restart");
+      } else {
+        close();
+        toast("Harvest both before planting.");
+      }
+      break;
+    case "cancelSeed":
+      close();
+      break;
+    case "tend":
+      if (G.tend(s, bed)) {
+        close();
+        chime();
+        toast("Tended " + flowers[s.plants[bed]] + " • Saved 10%");
+      } else if (G.ripe(s)) {
+        close();
+        pickCrop();
+      } else toast("Tend once per bed each crop");
       break;
     case "plant":
-      s.gardenOn = true;
+      if (G.plant(s, 0, s.plants[0])) {
+        chime();
+        toast("Planted both beds");
+      }
+      break;
+    case "collect":
+      pickCrop();
+      break;
+    case "gardenHelp":
+      pop("gardenHelp");
+      break;
+    case "surfaceGuide":
+      pop("surfaceGuide");
       break;
     case "bone":
       toast(
@@ -3496,17 +4040,27 @@ function run(str) {
       pop("chest");
       break;
     case "take": {
-      const extra = lootText(s, T.tier(s)),
+      const total = s.gear.total,
+        extra = lootText(s, T.tier(s)),
         b = G.chestRegion(s);
       if (!G.take(s, i)) return toast("Belt full • use a boost first");
       chime();
-      const msg =
+      let msg =
         (i < 0
           ? "+" + (b ? 4 : 12) + " " + labels[raw(b)]
           : rewards[i][0] + " in your belt") + (extra ? " • " + extra : "");
+      if (s.gear.total > total) {
+        const [id, , status] = s.gear.log[0];
+        msg +=
+          " • " +
+          (status === 2
+            ? "Salvaged +" + E.scrapValue(id) + " scrap"
+            : E.tiers[E.tier(id)] + " " + E.name(id));
+        lastGear = s.gear.total;
+      }
       if (i < 0) {
         close();
-        toast(msg, 3000);
+        toast(msg, 3800);
       } else {
         pop("boosts");
         toast(msg, 3000);
@@ -3577,7 +4131,7 @@ function run(str) {
 }
 function parseSave(data) {
   const dataSave = W.migrate(L.migrate(J.migrate(JSON.parse(data))));
-  const v = T.migrate(dataSave, Math.min(Date.now(), dataSave.at)),
+  const v = E.migrate(T.migrate(dataSave, Math.min(Date.now(), dataSave.at))),
     base = G.fresh();
   if (
     !v ||
@@ -3599,7 +4153,13 @@ function parseSave(data) {
       );
     return typeof x === "boolean";
   }
-  if (!valid(v) || !L.valid(v.living) || !W.valid(v.world) || !T.valid(v))
+  if (
+    !valid(v) ||
+    !L.valid(v.living) ||
+    !W.valid(v.world) ||
+    !T.valid(v) ||
+    !E.valid(v)
+  )
     throw Error();
   for (let k of Object.keys(base))
     if (
@@ -3684,6 +4244,7 @@ function snapshot() {
   ]))
     stats[key] = s[key] || 0;
   stats.pieces = s.treasure.pieces;
+  stats.scrap = s.gear.scrap;
   stats.bonusChests = T.bonusCount(s);
   return stats;
 }
@@ -3696,7 +4257,12 @@ function changes(before) {
         "+" +
         fmt(after[k] - before[k]) +
         " " +
-        (labels[k] || (k === "bonusChests" ? "reward chests" : "map pieces")),
+        (labels[k] ||
+          (k === "scrap"
+            ? "scrap"
+            : k === "bonusChests"
+              ? "reward chests"
+              : "map pieces")),
     );
 }
 function awayReport(sec, span, r, old, stats, ranks, limit) {
@@ -3744,7 +4310,9 @@ function awayReport(sec, span, r, old, stats, ranks, limit) {
       line("Away " + elapsed(sec), elapsed(span) + " credited", "barrow gold") +
         bar(span, limit) +
         mini(
-          "Production and drops saved automatically." +
+          "Production saved with the " +
+            E.kitNames[s.gear.away < 0 ? s.gear.active : s.gear.away] +
+            " loadout." +
             (sec > span + 1
               ? " Offline limit reached." +
                 (s.world.ranks[W.TIME] === 8
@@ -3789,7 +4357,9 @@ function awayReport(sec, span, r, old, stats, ranks, limit) {
 function resume() {
   const sec = Math.max(0, (Date.now() - s.at) / 1000);
   if (sec >= 1) {
-    const oldRanks = [...s.world.ranks],
+    const prevGear = s.gear.total,
+      prevHarvest = s.harvest,
+      oldRanks = [...s.world.ranks],
       old = s.depth,
       stats = snapshot(),
       limit = G.limit(s) * 3600,
@@ -3804,10 +4374,31 @@ function resume() {
         oldRanks,
         limit,
       );
+      if (s.harvest > prevHarvest)
+        report =
+          text(
+            "Garden • " +
+              (s.harvest - prevHarvest) +
+              " harvests • +" +
+              (s.harvest - prevHarvest) +
+              " base scrap",
+            "payout",
+          ) + report;
+      if (s.gear.total > prevGear)
+        report =
+          btn(
+            "gear",
+            "Gear found • " + (s.gear.total - prevGear) + " • View",
+            "wide mint",
+          ) +
+          mini(gearInfo(s, s.gear.log[0][0])) +
+          report;
       if (!dialog.open || ["hunt", "cavern", "chest", "away"].includes(modal))
         pop("away");
     }
   }
+  lastGear = s.gear.total;
+  lastCrop = s.harvest;
   trackHunt();
   seenTown = G.town(s);
   lastDrop = s.world.newCount;
@@ -3859,6 +4450,8 @@ for (let ev of ["pointerup", "pointercancel"])
 let prevPieces = 0,
   prevFinds = 0,
   prevMaps = 0;
+let lastGear = 0,
+  lastCrop = 0;
 function trackHunt() {
   prevPieces = s.treasure.pieces;
   prevFinds = T.waiting(s);
@@ -3934,6 +4527,37 @@ function frame(now) {
       toast("Map piece found • " + (s.treasure.pieces % 5) + " / 5");
   }
   trackHunt();
+  if (s.harvest > lastCrop && page === "Gardens" && !dialog.open) {
+    chime();
+    toast("Harvested • " + gardenResult(), 3100);
+  }
+  lastCrop = s.harvest;
+  if (s.gear.total > lastGear) {
+    const [id, origin, status] = s.gear.log[0];
+    if (status !== 2 && origin !== 8 && origin !== 9) {
+      const tier = E.tier(id);
+      tone(500 + tier * 100, 0.24, 0.03, "triangle", 960 + tier * 125);
+      if (!dialog.open) {
+        toast(E.tiers[tier] + " • " + gearInfo(s, id) + " • Open Gear", 3400);
+        if (s.motion)
+          $("#toast").animate(
+            [
+              {
+                transform: "translateX(-50%) scale(.88)",
+                filter: "brightness(2)",
+              },
+              {
+                transform: "translateX(-50%) scale(1)",
+                filter: "brightness(1)",
+              },
+            ],
+            { duration: 350 },
+          );
+      }
+      on();
+    }
+  }
+  lastGear = s.gear.total;
   if (s.world.newCount > lastDrop) {
     const i = s.world.log[0];
     chime();

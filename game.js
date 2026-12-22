@@ -1,4 +1,5 @@
-import * as T from "./treasure.js";
+import * as E from "./equipment.js";
+import * as T from "./treasure.js?v=0.7.0";
 import * as W from "./world.js";
 import * as L from "./living.js";
 import {
@@ -46,7 +47,9 @@ export const quota = (s) =>
 export const mapped = (s) =>
   s.floods && s.depth <= s.record && s.done < quota(s);
 export const pump = (s) =>
-  (6 * s.u.pump * (1 + s.u.twin) +
+  (1 + E.bonus(s, 2) / 100) *
+  ((E.power(s, 2) ? 3 : 0) +
+    6 * s.u.pump * (1 + s.u.twin) +
     (s.lab[3] >= 4 ? 3 : 0) +
     (s.exhibits[0] ? 3 : 0)) *
   (s.lab[3] >= 3 && s.harvest ? 1.25 : 1);
@@ -57,7 +60,10 @@ export const forgeRate = (s) =>
   (s.u.governor && s.power ? 2 : 1) *
   (s.extra[4] ? 2 : 1) *
   (has(s, 3, 1) ? 1.2 : 1) *
-  (1 + W.effect(s, W.FORGE) / 100 + (W.weather(s) === 2 ? 0.05 : 0));
+  (1 +
+    (E.bonus(s, 4) + (E.power(s, 4, true) && s.power ? 20 : 0)) / 100 +
+    W.effect(s, W.FORGE) / 100 +
+    (W.weather(s) === 2 ? 0.05 : 0));
 export const drillPower = (s) =>
   Math.round((3 ** s.grade + s.temper * 4) * (1 + s.u.heavy * 0.25)) +
   (s.lab[2] ? Math.ceil(pickPower(s) * 0.2) : 0);
@@ -76,6 +82,7 @@ export const bonus = (s) =>
   1 +
   (L.collection(s) ? 0.05 : 0) +
   T.mastery(s) * 0.01 +
+  (E.power(s, 2, true) ? 0.08 : 0) +
   W.effect(s, W.TRAY) / 100 +
   (W.weather(s) === 1 && s.living.event !== L.RAIN ? 0.05 : 0) +
   s.journal.flow * 0.005 +
@@ -103,6 +110,13 @@ export const drillRate = (s, away = false) =>
   (1 + s.journal.speed * 0.005) *
   (1 +
     s.u.belt * 0.1 +
+    (E.bonus(s, 1) +
+      (E.power(s, 1, true) && s.water >= s.cap * 0.5 ? 10 : 0) +
+      (away
+        ? E.bonus(s, 7) +
+          (E.power(s, 7, true) && s.water >= s.cap * 0.5 ? 12 : 0)
+        : 0)) /
+      100 +
     W.effect(s, W.DRILL) / 100 +
     (!away && s.world.blessing > 0 ? 0.1 : 0) +
     relic(s, 4) * 0.15 +
@@ -114,6 +128,10 @@ export const random = (s) =>
   (s.seed = (Math.imul(s.seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 // Shift only the common-rock share so extra rare spawns don't starve ore.
 export const rareMultiplier = (s) =>
+  (1 +
+    (E.bonus(s, 5) +
+      (E.power(s, 5, true) && s.water >= s.cap * 0.75 ? 20 : 0)) /
+      100) *
   (W.weather(s) === 3 ? 1.1 : 1) *
   (s.water >= s.cap * 0.75 ? 1.5 : 1) *
   (s.living.event === L.SURGE ? 6 : 1);
@@ -138,7 +156,9 @@ function rock(s, i) {
       : 0;
   const golden =
     s.total >= 12 &&
-    (s.total === 12 || random(s) < (s.living.event === L.GOLD ? 0.22 : 0.012));
+    (s.total === 12 ||
+      random(s) <
+        (s.living.event === L.GOLD ? 0.22 : E.power(s, 4) ? 0.024 : 0.012));
   return { kind, hp, max: hp, water, golden };
 }
 export function grid(s) {
@@ -299,6 +319,7 @@ export function fresh(seed = Date.now()) {
   L.migrate(s);
   W.migrate(s, false);
   T.migrate(s);
+  E.migrate(s);
   grid(s);
   return s;
 }
@@ -321,6 +342,11 @@ export function addWater(s, n) {
     let use = Math.min(spill, Math.max(0, ((s.u.fly ? 30 : 6) - s.power) * 3));
     s.power += use / 3;
     spill -= use;
+  }
+  if (spill && s.record >= 10 && E.power(s, 3)) {
+    const keep = Math.min(spill, Math.max(0, s.cap * 0.1 - s.gear.reserve));
+    s.gear.reserve += keep;
+    spill -= keep;
   }
   if (s.record < 10) s.shards += spill;
   else send(s, spill);
@@ -346,6 +372,11 @@ export function drain(s, level) {
   send(s, s.water - level + s.shards);
   s.shards = 0;
   s.water = level;
+  if (E.power(s, 3) && s.gear.reserve) {
+    const back = Math.min(s.cap - level, s.gear.reserve);
+    s.gear.reserve -= back;
+    s.water += back;
+  }
   const count = (n) =>
     Math.floor((s.shellCount + shells) / n) - Math.floor(s.shellCount / n);
   s[raw(s.region)] +=
@@ -390,6 +421,7 @@ export function gate(s) {
   }
   if (i >= 4) s.earned += [3, 2, 3, 4, 6, 8, 8, 8][i - 4];
   s.record = Math.max(s.record, d);
+  if (d === 10) E.starter(s);
   s.depth++;
   s.done = 0;
   s.peakDepth = s.depth;
@@ -403,6 +435,7 @@ export function flood(s) {
   drain(s, 0);
   s.pearls += s.earned;
   s.floods++;
+  s.gear.reserve = 0;
   resetMine(s);
   if (s.paths[0]) s.u.crank = 1;
   if (s.paths[0] >= 2) s.grade = 1;
@@ -513,6 +546,7 @@ export function previewDrain(s, level) {
   const copy = {
     ...s,
     world: structuredClone(s.world),
+    gear: { ...s.gear },
     shells: [...s.shells],
     journal: { ...s.journal },
   };
@@ -555,6 +589,28 @@ function growGeode(s, i) {
   }
 }
 export function strike(s, i, manual = false, emit, damage = 0, cascade = 0) {
+  const tile = s.tiles[i],
+    wetDrill = !manual && !damage && wet(s, i);
+  performStrike(s, i, manual, emit, damage, cascade);
+  if (damage || cascade || !tile) return;
+  let targets = [];
+  if (manual && E.power(s, 0) && W.weather(s) === 1 && ++s.gear.bolts >= 24) {
+    s.gear.bolts = 0;
+    targets = Array.from({ length: 6 }, (_, row) => row * 8 + (i % 8));
+  } else if (
+    wetDrill &&
+    s.tiles[i] !== tile &&
+    E.power(s, 1) &&
+    ++s.gear.waves >= 60
+  ) {
+    s.gear.waves = 0;
+    targets = Array.from({ length: 8 }, (_, col) => 40 + col);
+  }
+  for (const p of targets)
+    if (p !== i || s.tiles[i] === tile)
+      performStrike(s, p, false, emit, s.tiles[p].hp, 1);
+}
+function performStrike(s, i, manual, emit, damage, cascade) {
   let t = s.tiles[i];
   if (!t) return;
   const b = s.region,
@@ -573,7 +629,15 @@ export function strike(s, i, manual = false, emit, damage = 0, cascade = 0) {
   if (!damage) {
     if (crit) j.critical++;
     // Carry fractional damage forward so early ranks count on a one-damage drill.
-    j.carry += hit * (j.power + (manual ? W.effect(s, W.PICK) * 2 : 0));
+    j.carry +=
+      hit *
+      (j.power +
+        (manual
+          ? (W.effect(s, W.PICK) +
+              E.bonus(s, 0) +
+              (E.power(s, 0, true) && j.combo >= 5 ? 18 : 0)) *
+            2
+          : 0));
     hit += Math.floor(j.carry / 200);
     j.carry %= 200;
   }
@@ -612,6 +676,14 @@ export function strike(s, i, manual = false, emit, damage = 0, cascade = 0) {
   if (t.water) j.wet++;
   if (sub) j.submerged++;
   const prize = !cascade ? L.uncover(s, i, manual) : 0;
+  if (
+    E.power(s, 5) &&
+    W.season(s).night &&
+    s.living.site < 0 &&
+    s.living.pending < 0 &&
+    s.living.blocks > 1
+  )
+    s.living.blocks--;
   L.discover(s, random);
   const golden = !!t.golden,
     geode =
@@ -620,12 +692,14 @@ export function strike(s, i, manual = false, emit, damage = 0, cascade = 0) {
     s.gems++;
     j.gold++;
     W.roll(s, W.DRILL);
+    E.drop(s, 2);
   }
   if (geode) {
     s.gems += 3;
     s.fragments++;
     j.geodes++;
     W.roll(s, W.PICK);
+    E.drop(s, 3);
   }
   const stone = credits + (golden ? 5 : 0);
   s.total++;
@@ -691,11 +765,11 @@ export function strike(s, i, manual = false, emit, damage = 0, cascade = 0) {
     (s.living.event === L.RAIN ? 3 : 1) *
     (j.bonusTime > 0 ? 2 : 1) *
     bonus(s) *
-    (sub ? 1.5 : 1) *
+    (sub ? 1.5 + E.bonus(s, 3) / 100 : 1) *
     (crit && s.marks[18] >= 100 ? 1.1 : 1);
   addWater(s, litres);
   if (sub && s.shells[i - 32] < 1 + u.basket) {
-    s.soak[i - 32] += 1 + (s.extra[3] ? 1 : 0);
+    s.soak[i - 32] += (E.power(s, 3, true) ? 2 : 1) + (s.extra[3] ? 1 : 0);
     if (s.extra[3]) s.extra[3]--;
     if (s.soak[i - 32] >= 6 - u.jets) {
       s.shells[i - 32]++;
@@ -730,6 +804,7 @@ export function strike(s, i, manual = false, emit, damage = 0, cascade = 0) {
   });
   if (!manual && !damage && !s.chestStarted && ++s.drillBreaks >= 5) {
     s.chestStarted = true;
+    E.starter(s);
     T.drift(s, b);
   }
   emit?.({
@@ -776,7 +851,7 @@ export function sail(s, r) {
 }
 export const boatSpeed = (s) =>
   (s.living.event === L.CURRENT ? 3 : 1) *
-  (1 + (s.parts >= 2 ? 0.2 : 0) + relic(s, 7) * 0.2);
+  (1 + E.bonus(s, 6) / 100 + (s.parts >= 2 ? 0.2 : 0) + relic(s, 7) * 0.2);
 export function steer(s) {
   if (
     !s.sailing ||
@@ -800,6 +875,9 @@ export function arrive(s) {
   s.trips++;
   T.search(s, 1);
   W.roll(s, W.TIME);
+  E.drop(s, 4);
+  if (E.power(s, 6) && E.roll(s.gear, 120) === 0) s.treasure.pieces += 5;
+  if (E.power(s, 6, true)) s.notes++;
   const haul = s.living.event === L.CURRENT ? 2 : 1;
   s.notes += haul * routes[s.route][2] * (s.parts >= 3 ? 2 : 1);
   s.charts = Math.min(6, s.charts + 1);
@@ -832,19 +910,66 @@ export function irrigated(s) {
 }
 export const cropDuration = (s) =>
   (s.fed ? 300 : 600) / (s.lab[3] ? 1.2 : 1) / (s.lab[3] >= 2 ? 1.1 : 1);
+export const ripe = (s) => s.gardenOn && s.plantTime >= cropDuration(s);
+export const seedOpen = (s, i) =>
+  i === 0 ||
+  i === 1 ||
+  (i === 2 && s.harvest >= 6) ||
+  (i >= 3 && i < flowers.length && s.breeds[i - 3] >= 3);
+export const hybrid = (s) =>
+  pairs.findIndex(([a, b]) => s.plants.includes(a) && s.plants.includes(b));
+export function plant(s, bed, id) {
+  if (town(s) < 2 || ![0, 1].includes(bed) || !seedOpen(s, id) || ripe(s))
+    return false;
+  if (!s.gardenOn || s.plants[bed] !== id) {
+    s.plants[bed] = id;
+    s.gardenOn = true;
+    s.plantTime = 0;
+    s.garden.tended = 0;
+    return true;
+  }
+  return false;
+}
+export function tend(s, i) {
+  if (
+    town(s) < 2 ||
+    !s.gardenOn ||
+    ripe(s) ||
+    ![0, 1].includes(i) ||
+    s.garden.tended & (1 << i) ||
+    s.plantTime === 0
+  )
+    return false;
+  s.garden.tended |= 1 << i;
+  s.plantTime = Math.min(cropDuration(s), s.plantTime + cropDuration(s) * 0.1);
+  return true;
+}
+export function collect(s) {
+  if (town(s) < 2 || !ripe(s)) return false;
+  harvest(s);
+  if (relic(s, 2) && s.harvest % 5 === 4) harvest(s);
+  return true;
+}
 export function harvest(s) {
   s.harvest++;
+  E.drop(s, 5);
+  // Always pay something for a crop, even without a pipe connection.
+  s.gear.scrap++;
+  s.garden = { last: -1, matched: 0, bonus: 0, tended: 0 };
   T.search(s, 2);
   s.plantTime = 0;
   s.fed = false;
   const net = irrigated(s);
   if (net.has(2) && net.has(7)) {
-    let p = pairs.findIndex(
-      ([a, b]) => s.plants.includes(a) && s.plants.includes(b),
-    );
+    const p = hybrid(s);
     if (p >= 0) {
-      s.breeds[p] += has(s, 5, 1) ? 2 : 1;
-      if (s.breeds[p] % 3 === 0) {
+      s.garden.last = p;
+      s.garden.matched = has(s, 5, 1) ? 2 : 1;
+      const previous = s.breeds[p];
+      s.breeds[p] += s.garden.matched;
+      if (Math.floor(s.breeds[p] / 3) > Math.floor(previous / 3)) {
+        s.garden.bonus = 1;
+        if (p === 0) s.gear.scrap += 2;
         if (p === 1) s.notes += 4;
         if (p === 2) s.rubbings += 2;
         if (p === 3) s.gems++;
@@ -865,6 +990,7 @@ export function finishSlab(s, bonus = false) {
   if (s.bones[i] === 63) s.exhibits[i] = 1;
   s.digs++;
   T.search(s, 3);
+  E.drop(s, 6);
   s.rubbings += bonus ? 2 : 1;
   s.digTime = 0;
   s.actions = 0;
@@ -927,6 +1053,7 @@ export function take(s, id) {
     s[raw(b)] += b ? 4 : 12;
   } else if (s.belt.length < 3) s.belt.push(id);
   else return false;
+  E.drop(s, 0, T.tier(s));
   T.openBonus(s);
   s.opened++;
   if (s.opened % 10 === 0) s.gems += 3;
@@ -1018,16 +1145,17 @@ function simulate(s, dt, emit, away, avoid) {
       }
     }
     if (s.gardenOn) {
-      if (s.plantTime === 0 && (s.extra[6] || (s.irrigate && s.pool >= 25))) {
+      if (
+        s.plantTime === 0 &&
+        !s.fed &&
+        (s.extra[6] || (s.irrigate && s.pool >= 25))
+      ) {
         if (s.extra[6]) s.extra[6]--;
         else s.pool -= 25;
         s.fed = true;
       }
-      s.plantTime += dt;
-      if (s.plantTime >= cropDuration(s)) {
-        harvest(s);
-        if (relic(s, 2) && s.harvest % 5 === 4) harvest(s);
-      }
+      s.plantTime = Math.min(cropDuration(s), s.plantTime + dt);
+      if (s.autoPlant && ripe(s)) collect(s);
     }
   }
   if (s.record >= 50 && t >= 3) {
@@ -1052,6 +1180,7 @@ function simulate(s, dt, emit, away, avoid) {
       s.journal.bars++;
       T.search(s, 4);
       W.roll(s, W.FORGE);
+      E.drop(s, 7);
       if (s.extra[4]) s.extra[4]--;
     }
     if (!q.n) s.queue.shift();
@@ -1120,6 +1249,9 @@ export function offline(s, seconds, now = Date.now()) {
   const span = Math.min(limit(s) * 3600, Math.floor(seconds));
   if (!(span > 0)) return;
   const before = [s.total, s.trips, s.harvest, s.digs, s.chests.length, s.sent];
+  const original = s.gear.active;
+  if (s.gear.away >= 0) E.switchKit(s, s.gear.away);
+  const restedRate = E.power(s, 7) ? 0.2 : 0.1;
   const hold = s.timed,
     waterTime = s.journal.bonusTime;
   s.journal.bonusTime = 0;
@@ -1138,12 +1270,13 @@ export function offline(s, seconds, now = Date.now()) {
     }
     T.sync(s, now);
   } finally {
+    E.switchKit(s, original);
     s.living = w;
   }
   W.advance(s, seconds - span, true);
   s.timed = hold;
   s.journal.bonusTime = waterTime;
-  s.rested = Math.min(3600, s.rested + (seconds - span) * 0.1);
+  s.rested = Math.min(3600, s.rested + (seconds - span) * restedRate);
   return [s.total, s.trips, s.harvest, s.digs, s.chests.length, s.sent].map(
     (x, i) => Math.round(x - before[i]),
   );

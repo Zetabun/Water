@@ -1,3 +1,4 @@
+import * as E from "./equipment.js";
 // Treasure rolls never consume the rock, equipment or event random streams.
 
 const zeros = (n) => Array(n).fill(0);
@@ -223,7 +224,7 @@ export const jobs = [
     "Gardens",
     (s) => s.harvest,
     2,
-    "Turn on auto planting.",
+    "Turn on Auto harvest in Gardens.",
     10,
   ],
   [
@@ -700,6 +701,7 @@ export function settle(s) {
     k = prize(r);
   let msg;
   if (won(r)) {
+    E.drop(s, 1, k);
     t.bonus[k]++;
     s[key] += n;
     s.gems += r.bonus;

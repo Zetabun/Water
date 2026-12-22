@@ -1,7 +1,7 @@
-import * as T from "./treasure.js";
-import { raw, labels, rewards, fmt, clock } from "./data.js?v=0.6.0";
-import { icon } from "./art.js?v=0.6.0";
-import { chestRegion, chestOptions } from "./game.js?v=0.6.0";
+import * as T from "./treasure.js?v=0.7.0";
+import { raw, labels, rewards, fmt, clock } from "./data.js?v=0.7.0";
+import { icon } from "./art.js?v=0.7.0";
+import { chestRegion, chestOptions } from "./game.js?v=0.7.0";
 const svg = (w, h, inside) =>
   `<svg aria-hidden="true" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges">${inside}</svg>`;
 const rect = (x, y, w, h, c) =>
@@ -278,7 +278,7 @@ export function treasureUI({
       text(
         line("Caverns cleared", T.mastery(s) + " / 6", "barrow green") +
           mini(
-            "First clear of each cavern adds 1% water from rocks forever. Current bonus +" +
+            "Every win gives one gear drop. First clear of each cavern adds 1% water from rocks forever. Current bonus +" +
               T.mastery(s) +
               "%. Losing returns one piece.",
           ) +
@@ -537,7 +537,12 @@ export function treasureUI({
           return row(img, n, d, btn("take:" + i, "Take"));
         }),
       ) +
-      mini("Boosts go to your belt. Activate them in Activities.") +
+      mini(
+        [18, 30, 55, 80, 100][k] +
+          "% chance of bonus equipment" +
+          (k === 4 ? " • Epic or better" : "") +
+          ". Boosts go to your belt. Activate them in Activities.",
+      ) +
       btn("huntTab:3", "Chest odds & quick open", "wide ghost")
     );
   }

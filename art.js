@@ -4,9 +4,11 @@ import {
   threshold,
   wet,
   irrigated,
+  cropDuration,
+  ripe,
   skeleton,
   comboSpeed,
-} from "./game.js?v=0.6.0";
+} from "./game.js?v=0.7.0";
 import { fmt, minerals } from "./data.js";
 const sheets = {};
 export function atlas(name) {
@@ -716,12 +718,8 @@ export function activityArt(canvas, s, page, cell) {
   sprite(c, im, 0, start, 887, canvas.height, 0, 0, 887, canvas.height);
   if (garden) {
     let net = irrigated(s);
-    const seeds = [
-      [464, 295, 119, 132],
-      [607, 452, 132, 125],
-      [722, 278, 84, 100],
-      [600, 1255, 180, 172],
-    ];
+    const growing = s.gardenOn && s.sent >= 210;
+    const progress = growing ? Math.min(1, s.plantTime / cropDuration(s)) : 0;
     s.channels.forEach((mask, i) => {
       const x = 135 + 155 * (i % 4),
         y = 107 + 155 * Math.floor(i / 4);
@@ -737,13 +735,98 @@ export function activityArt(canvas, s, page, cell) {
           "#673631",
         );
       if (mask === -1) {
-        let id = s.plants[i === 2 ? 0 : 1],
-          src = seeds[id] || seeds[3];
-        sprite(c, im, ...src, x + 11, y + 7, 124, 130);
-        if (net.has(i)) rect(c, x + 35, y + 135, 80, 6, aqua);
-      } else if (mask === 0)
-        sprite(c, im, 154, 637, 117, 109, x + 18, y + 20, 111, 105);
-      else {
+        const bed = i === 2 ? 0 : 1,
+          id = s.plants[bed];
+        const hue = [
+          "#64bfff",
+          "#88fa9a",
+          "#ffd134",
+          "#d6a3ff",
+          "#4df3dd",
+          "#ffe9bd",
+          "#ff76b4",
+        ][id];
+        const pixel = (a, b, w, h, color) =>
+          rect(c, x + a * 7, y + b * 7, w * 7, h * 7, color);
+        pixel(
+          1,
+          1,
+          19,
+          19,
+          growing ? (net.has(i) ? "#543744" : "#77432e") : "#392638",
+        );
+        for (let k = 0; k < 4; k++) {
+          pixel(2, 5 + k * 4, 17, 2, growing ? "#392033" : "#28172b");
+          pixel(2, 4 + k * 4, 17, 1, growing ? "#a05f40" : "#644047");
+        }
+        if (growing) {
+          const height = Math.floor(2 + progress * 9);
+          if (progress < 0.2) {
+            for (let p of [5, 10, 15]) {
+              pixel(p - 1, 13, 3, 2, "#29192b");
+              pixel(p, 12, 2, 2, hue);
+              pixel(p, 12, 1, 1, "#feffce");
+            }
+          } else {
+            pixel(9, 16 - height, 3, height, "#1c493c");
+            pixel(10, 16 - height, 1, height, "#99eb50");
+            for (let j = 0; j < (progress < 0.55 ? 1 : 2); j++)
+              for (const d of [-1, 1]) {
+                const a = d === 1 ? 11 : 5,
+                  b = 13 - j * 4;
+                pixel(a, b, 5, 2, "#207e4c");
+                pixel(a + (d < 0 ? -1 : 2), b - 1, 4, 2, "#83d656");
+                pixel(a + (d < 0 ? -1 : 4), b - 1, 2, 1, "#dcf68a");
+              }
+            if (progress >= 0.55) {
+              const k = 16 - height;
+              if (ripe(s)) {
+                for (const [a, b] of [
+                  [-2, -4],
+                  [1, -2],
+                  [-5, -2],
+                  [-2, 1],
+                ]) {
+                  pixel(10 + a, k + b, 5, 4, "#42234e");
+                  pixel(10 + a, k + b, 4, 3, hue);
+                  pixel(10 + a, k + b, 2, 1, "#fffdc2");
+                }
+                pixel(9, k - 1, 3, 3, "#ffdc36");
+              } else pixel(9, k - 2, 3, 4, hue);
+            }
+          }
+          if (ripe(s)) {
+            pixel(16, 1, 4, 7, "#35203c");
+            pixel(17, 1, 2, 4, "#ffea3e");
+            pixel(17, 6, 2, 2, "#ffea3e");
+          }
+        }
+        pixel(0, 0, 6, 6, "#241e36");
+        c.save();
+        c.fillStyle = hue;
+        c.font = "bold 32px Pixel,monospace";
+        c.textAlign = "center";
+        c.fillText(bed ? "B" : "A", x + 21, y + 32);
+        c.restore();
+        pixel(1, 19, 19, 1, "#29172a");
+        pixel(1, 19, Math.floor(19 * progress), 1, ripe(s) ? yellow : hue);
+        if (net.has(i)) {
+          if (net.has(i - 1) && s.channels[i - 1] & 2) pixel(0, 9, 2, 3, aqua);
+          if (net.has(i + 4) && s.channels[i + 4] & 1) pixel(9, 19, 3, 2, aqua);
+          if (!bed && net.has(i + 1) && s.channels[i + 1] & 8)
+            pixel(19, 9, 2, 3, aqua);
+        }
+      } else if (mask === 0) {
+        for (const [a, b, w] of [
+          [28, 61, 55],
+          [82, 79, 39],
+          [51, 97, 26],
+        ]) {
+          rect(c, x + a, y + b, w, 24, "#49343a");
+          rect(c, x + a + 6, y + b - 8, w - 12, 23, "#866765");
+          rect(c, x + a + 6, y + b - 8, Math.floor(w / 2), 7, "#b6937b");
+        }
+      } else {
         const color = net.has(i) ? "#23d6ff" : "#bda894";
         rect(c, x + 52, y + 52, 44, 44, color);
         if (mask & 1) rect(c, x + 52, y - 5, 44, 65, color);
