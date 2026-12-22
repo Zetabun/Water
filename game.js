@@ -1,3 +1,4 @@
+import * as W from "./world.js";
 import * as L from "./living.js";
 import {
   areas,
@@ -48,7 +49,14 @@ export const pump = (s) =>
     (s.lab[3] >= 4 ? 3 : 0) +
     (s.exhibits[0] ? 3 : 0)) *
   (s.lab[3] >= 3 && s.harvest ? 1.25 : 1);
-export const limit = (s) => (has(s, 6, 0) ? 48 : town(s) >= 5 ? 24 : 12);
+export const baseLimit = (s) => (has(s, 6, 0) ? 40 : town(s) >= 5 ? 20 : 8);
+export const limit = (s) => baseLimit(s) + W.effect(s, W.TIME);
+export const forgeRate = (s) =>
+  (has(s, 1, 1) ? 1.3 : 1) *
+  (s.u.governor && s.power ? 2 : 1) *
+  (s.extra[4] ? 2 : 1) *
+  (has(s, 3, 1) ? 1.2 : 1) *
+  (1 + W.effect(s, W.FORGE) / 100 + (W.weather(s) === 2 ? 0.05 : 0));
 export const drillPower = (s) =>
   Math.round((3 ** s.grade + s.temper * 4) * (1 + s.u.heavy * 0.25)) +
   (s.lab[2] ? Math.ceil(pickPower(s) * 0.2) : 0);
@@ -66,6 +74,8 @@ export function setActive(s, j) {
 export const bonus = (s) =>
   1 +
   (L.collection(s) ? 0.05 : 0) +
+  W.effect(s, W.TRAY) / 100 +
+  (W.weather(s) === 1 && s.living.event !== L.RAIN ? 0.05 : 0) +
   s.journal.flow * 0.005 +
   s.journal.collections * 0.01 +
   (s.equip.length >= 2 && s.found.length >= 3
@@ -85,22 +95,26 @@ export const reservoir = (s) =>
     : s.water >= s.cap * 0.25
       ? 1.1
       : 1;
-export const drillRate = (s) =>
+export const drillRate = (s, away = false) =>
   (s.living.event === L.DRIVE ? 2 : 1) *
   reservoir(s) *
   (1 + s.journal.speed * 0.005) *
   (1 +
     s.u.belt * 0.1 +
+    W.effect(s, W.DRILL) / 100 +
+    (!away && s.world.blessing > 0 ? 0.1 : 0) +
     relic(s, 4) * 0.15 +
     (s.lab[2] >= 3 ? 0.15 : 0) +
-    (s.timed === 0 && s.left > 0 ? 0.4 : 0) +
+    (s.timed === 0 && s.left > 0 && (!away || s.awayBoost) ? 0.4 : 0) +
     (s.boost > 0 ? 1 : 0) +
     (s.power > 0 ? 0.25 : 0));
 export const random = (s) =>
   (s.seed = (Math.imul(s.seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 // Shift only the common-rock share so extra rare spawns don't starve ore.
 export const rareMultiplier = (s) =>
-  (s.water >= s.cap * 0.75 ? 1.5 : 1) * (s.living.event === L.SURGE ? 6 : 1);
+  (W.weather(s) === 3 ? 1.1 : 1) *
+  (s.water >= s.cap * 0.75 ? 1.5 : 1) *
+  (s.living.event === L.SURGE ? 6 : 1);
 function rock(s, i) {
   let b = s.region,
     n = random(s) * 100,
@@ -281,6 +295,7 @@ export function fresh(seed = Date.now()) {
   resetMine(s);
   migrate(s);
   L.migrate(s);
+  W.migrate(s, false);
   grid(s);
   return s;
 }
@@ -338,6 +353,7 @@ export function drain(s, level) {
   s.fragments += Math.max(count(12), s.u.wash && shells >= 6 ? 1 : 0);
   s.shellCount += shells;
   s.journal.shells += shells;
+  W.roll(s, W.TRAY, shells);
   s.journal.drained++;
   return shells;
 }
@@ -491,7 +507,12 @@ export function chooseTarget(s, j, avoid = -1) {
   return best;
 }
 export function previewDrain(s, level) {
-  const copy = { ...s, shells: [...s.shells], journal: { ...s.journal } };
+  const copy = {
+    ...s,
+    world: structuredClone(s.world),
+    shells: [...s.shells],
+    journal: { ...s.journal },
+  };
   const shells = drain(copy, level);
   return {
     after: copy,
@@ -549,7 +570,7 @@ export function strike(s, i, manual = false, emit, damage = 0, cascade = 0) {
   if (!damage) {
     if (crit) j.critical++;
     // Carry fractional damage forward so early ranks count on a one-damage drill.
-    j.carry += hit * j.power;
+    j.carry += hit * (j.power + (manual ? W.effect(s, W.PICK) * 2 : 0));
     hit += Math.floor(j.carry / 200);
     j.carry %= 200;
   }
@@ -595,11 +616,13 @@ export function strike(s, i, manual = false, emit, damage = 0, cascade = 0) {
   if (golden) {
     s.gems++;
     j.gold++;
+    W.roll(s, W.DRILL);
   }
   if (geode) {
     s.gems += 3;
     s.fragments++;
     j.geodes++;
+    W.roll(s, W.PICK);
   }
   const stone = credits + (golden ? 5 : 0);
   s.total++;
@@ -770,6 +793,7 @@ export function arrive(s) {
   s.boat = 0;
   s.buoys = 0;
   s.trips++;
+  W.roll(s, W.TIME);
   const haul = s.living.event === L.CURRENT ? 2 : 1;
   s.notes += haul * routes[s.route][2] * (s.parts >= 3 ? 2 : 1);
   s.charts = Math.min(6, s.charts + 1);
@@ -951,6 +975,7 @@ export function step(s, dt, emit, away = false, avoid = -1, onBoard = true) {
 }
 function simulate(s, dt, emit, away, avoid) {
   let t = town(s);
+  W.advance(s, dt, away);
   const j = s.journal;
   j.streak = Math.max(0, j.streak - dt);
   if (!j.streak) j.combo = 0;
@@ -1003,17 +1028,13 @@ function simulate(s, dt, emit, away, avoid) {
   }
   if (s.queue.length) {
     let q = s.queue[0];
-    q.time +=
-      dt *
-      (has(s, 1, 1) ? 1.3 : 1) *
-      (s.u.governor && s.power ? 2 : 1) *
-      (s.extra[4] ? 2 : 1) *
-      (has(s, 3, 1) ? 1.2 : 1);
+    q.time += dt * forgeRate(s);
     while (q.time >= 3 && q.n) {
       q.time -= 3;
       q.n--;
       s[q.metal]++;
       s.journal.bars++;
+      W.roll(s, W.FORGE);
       if (s.extra[4]) s.extra[4]--;
     }
     if (!q.n) s.queue.shift();
@@ -1060,17 +1081,7 @@ function simulate(s, dt, emit, away, avoid) {
   if (flow) addWater(s, (flow * dt) / 60);
   const active = !away || s.awayBoost;
   if (s.left > 0 && active && drills(s)) s.left = Math.max(0, s.left - dt);
-  let speed = drillRate(s);
-  if (!active && s.left && s.timed === 0)
-    speed =
-      reservoir(s) *
-      (1 + s.journal.speed * 0.005) *
-      (1 +
-        s.u.belt * 0.1 +
-        relic(s, 4) * 0.15 +
-        (s.lab[2] >= 3 ? 0.15 : 0) +
-        (s.boost > 0 ? 1 : 0) +
-        (s.power > 0 ? 0.25 : 0));
+  let speed = drillRate(s, away);
   if (!away && s.rested > 0 && !s.left && drills(s)) {
     speed *= 1.25;
     s.rested = Math.max(0, s.rested - dt * 0.25);
@@ -1105,6 +1116,7 @@ export function offline(s, seconds) {
   } finally {
     s.living = w;
   }
+  W.advance(s, seconds - span, true);
   s.timed = hold;
   s.journal.bonusTime = waterTime;
   s.rested = Math.min(3600, s.rested + (seconds - span) * 0.1);

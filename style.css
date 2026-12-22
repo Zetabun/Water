@@ -1,4 +1,10 @@
 @font-face {
+  font-family: Digits;
+  src: url(art/digits.woff2) format("woff2");
+  font-display: swap;
+  unicode-range: U+0030-003A;
+}
+@font-face {
   font-family: Pixel;
   src: url(art/type.woff2) format("woff2");
   font-display: swap;
@@ -28,7 +34,8 @@ body {
   overscroll-behavior: none;
 }
 body {
-  font-family: Pixel, monospace;
+  font-family: Digits, Pixel, monospace;
+  font-variant-numeric: tabular-nums;
   font-weight: 500;
   display: grid;
   place-items: center;
@@ -288,7 +295,6 @@ button[data-act="district\:1"] {
 #over button {
   pointer-events: auto;
 }
-.hint,
 .floating {
   position: absolute;
   background: #171028ef;
@@ -296,13 +302,6 @@ button[data-act="district\:1"] {
   padding: 1.2cqw 2cqw;
   color: var(--text);
   font-size: 3.9cqw;
-}
-.hint {
-  bottom: 1.2cqw;
-  left: 50%;
-  transform: translateX(-50%);
-  white-space: nowrap;
-  color: var(--mint);
 }
 .floating {
   left: 1.8cqw;
@@ -1124,4 +1123,80 @@ textarea {
 #toast {
   top: 6.2%;
   max-width: 94cqw;
+}
+#statusBar {
+  display: flex;
+  align-items: stretch;
+  font-size: 3.8cqw;
+  background: #241a39;
+  border-bottom: 1px solid #51476b;
+  min-height: 8.2cqw;
+}
+#statusBar button {
+  padding: 0 2cqw;
+}
+#statusBar .buffLink {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 2cqw;
+  min-width: 0;
+  white-space: nowrap;
+}
+.buffLabel {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #f8efd9;
+}
+#statusBar [data-act="gear"] {
+  border-left: 1px solid #57486f;
+  min-width: 18cqw;
+}
+#valley {
+  position: relative;
+  aspect-ratio: 224/166;
+}
+#valley canvas {
+  width: 100%;
+  display: block;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+#valley ~ .tabs {
+  gap: 0.8cqw;
+  justify-content: space-between;
+  font-size: 4.1cqw;
+  padding-inline: 1.5cqw;
+}
+#valley ~ .tabs button {
+  padding-inline: 0.7cqw;
+}
+#panel [data-act="weather"] {
+  font-size: 4.3cqw;
+}
+.gearEffect {
+  font-size: 3.9cqw;
+  margin-top: 1.4cqw;
+}
+.gearItem .sub {
+  font-size: 3.7cqw;
+}
+#sheet .btn[data-act="boost"],
+#sheet .btn[data-act="bomb"],
+#sheet .btn[data-act="hydro"] {
+  min-width: 18cqw;
+}
+#stage {
+  height: min(80cqw, 37.6cqh);
+}
+@media (min-aspect-ratio: 53/100) {
+  #stage {
+    height: 35cqh;
+  }
+  #statusBar {
+    min-height: 7.6cqw;
+  }
 }

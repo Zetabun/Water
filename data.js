@@ -102,7 +102,7 @@ export const projects = [
     ["Reserve", "Faster breeding"],
   ],
   [
-    ["Harbour", "48h offline"],
+    ["Harbour", "40h base offline"],
     ["Tidal mill", "Steady power"],
   ],
   [
@@ -284,7 +284,7 @@ export const fmt = (n) =>
       : Math.abs(n) < 1e9
         ? +(n / 1e6).toFixed(1) + "M"
         : +(n / 1e9).toFixed(1) + "B";
-export const clock = (n) =>
-  Math.floor(Math.max(0, n) / 60) +
-  ":" +
-  String(Math.max(0, Math.floor(n % 60))).padStart(2, "0");
+export const clock = (n) => {
+  const sec = Math.ceil(Math.max(0, n));
+  return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+};

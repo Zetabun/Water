@@ -1,3 +1,5 @@
+import * as W from "./world.js";
+import { landscape } from "./valley.js";
 import { playClip, silence } from "./clips.js";
 import * as L from "./living.js";
 import * as J from "./journal.js";
@@ -25,8 +27,8 @@ import {
   clock,
   iconFor,
   raw,
-} from "./data.js";
-import * as G from "./game.js?v=0.4.0";
+} from "./data.js?v=0.5.0";
+import * as G from "./game.js?v=0.5.0";
 import {
   icon,
   crop,
@@ -34,7 +36,7 @@ import {
   atlas,
   mineScreen,
   activityArt,
-} from "./art.js?v=0.4.0";
+} from "./art.js?v=0.5.0";
 const $ = (q) => document.querySelector(q);
 const hud = $("#hud"),
   panel = $("#panel"),
@@ -315,7 +317,346 @@ function close() {
   dialog.close();
   on();
 }
+let buffsTab = 0;
+const mult = (n) => Number(n.toFixed(2)) + "×";
+function activeBuffs() {
+  const w = s.living,
+    world = s.world,
+    { sky, change } = W.season(s);
+  const list = [];
+  function add(name, description, tag, img) {
+    list.push({ name, description, tag, img });
+  }
+  if (s.left > 0) {
+    const [name, desc, img] = rewards[s.timed];
+    add(
+      name,
+      desc,
+      (s.parked || !G.drills(s) ? "Paused " : "") + clock(s.left),
+      img,
+    );
+  }
+  if (s.journal.bonusTime > 0)
+    add(
+      "Double water",
+      "2× water from mined rocks",
+      clock(s.journal.bonusTime),
+      "water",
+    );
+  if (s.boost > 0)
+    add("Overdrive skill", "Drill speed +100%", clock(s.boost), "drill");
+  if (world.blessing > 0)
+    add("Wildlife", "Drill speed +10%", clock(world.blessing), "leaf");
+  if (w.event >= 0) {
+    const [name, , img, desc] = L.events[w.event];
+    add(name, desc, clock(w.seconds), img);
+  }
+  if (w.site >= 0) {
+    const [name, , img, desc] = L.sites[w.site];
+    add(
+      name,
+      desc,
+      (page !== "Mine" || dialog.open ? "Paused " : "") + clock(w.remaining),
+      img,
+    );
+  }
+  if (s.holdPressure > 0)
+    add("Check valve", "Holds peak pressure", clock(s.holdPressure), "valve");
+  if (G.comboSpeed(s))
+    add(
+      "Combo",
+      "Pick speed +" + G.comboSpeed(s) + "%",
+      clock(s.journal.streak),
+      "pick",
+    );
+  if (s.rested > 0)
+    add(
+      "Rested",
+      "Drill speed +25%",
+      (s.left || !G.drills(s) || s.parked ? "Paused " : "") +
+        clock(s.rested * 4),
+      "drill",
+    );
+  if (s.power > 0)
+    add("Turbine", "Drill speed +25%", s.power.toFixed(1) + " power", "power");
+  s.extra.forEach((n, i) => {
+    if (n) add(rewards[i][0], rewards[i][1], n + " left", rewards[i][2]);
+  });
+  if (s.fed)
+    add(
+      "Irrigation",
+      "Double growth for this batch",
+      s.gardenOn ? clock(G.cropDuration(s) - s.plantTime) : "Paused",
+      "leaf",
+    );
+  if (sky && w.event !== L.RAIN)
+    add(
+      W.skies[sky],
+      W.climate[sky],
+      clock(change),
+      ["", "water", "forge", "gem"][sky],
+    );
+  if (G.pressure(s))
+    add(
+      "Pressure",
+      "Drill speed +" + G.pressure(s) + "%",
+      pct(s) + "% full",
+      "water",
+    );
+  if (G.rowsUnder(s))
+    add(
+      "Submerged",
+      "50% more water in flooded rows",
+      G.rowsUnder(s) + (G.rowsUnder(s) === 1 ? " row" : " rows"),
+      "shell",
+    );
+  if (s.water >= s.cap * 0.75)
+    add("Deep water", "50% more rare mineral spawns", "75%+", "gem");
+  for (let i of s.equip) add(relics[i][0], relics[i][1], "Equipped", "relics");
+  return list;
+}
+function buffBar() {
+  const list = activeBuffs(),
+    w = s.world,
+    lead = list[0];
+  const tag = lead
+    ? '<span class="buffLabel">' + lead.name + " " + lead.tag + "</span>"
+    : "None active";
+  paint(
+    $("#statusBar"),
+    action(
+      "buffs",
+      '<span class="green">Buffs' +
+        (list.length ? " " + list.length : "") +
+        "</span>" +
+        tag +
+        (list.length > 1 ? " +" + (list.length - 1) : ""),
+      "buffLink",
+      "Active buffs",
+    ) +
+      action(
+        "gear",
+        w.newCount ? "★ Gear +" + w.newCount : "Gear ›",
+        w.newCount ? "gold" : "green",
+        "Permanent gear",
+      ),
+  );
+}
+function buffsUI() {
+  const header = tabs(["Active", "Gear", "Stats"], buffsTab, "buffTab");
+  const w = s.world;
+  if (buffsTab === 1) {
+    const newest = w.log[0];
+    return (
+      header +
+      (newest != null
+        ? note(
+            "Latest find • " + W.drops[newest][0] + " " + W.dropText(newest, 1),
+          )
+        : "") +
+      caption(
+        "Rare parts apply automatically and survive every Great Flood. Each countdown guarantees a find even if you miss every roll.",
+      ) +
+      summary("Offline limit", G.limit(s) + "h / 48h") +
+      mini(
+        G.baseLimit(s) +
+          "h base + " +
+          (w.ranks[W.TIME] - w.inherited) +
+          "h found" +
+          (w.inherited ? " + " + w.inherited + "h carried over" : ""),
+      ) +
+      W.drops
+        .map(([name, img, source, chance, cap], i) => {
+          const rank = w.ranks[i],
+            need = W.guarantee(w, i) - w.misses[i];
+          return text(
+            line(icon(img) + " " + name, rank + " / " + cap, "barrow gold") +
+              bar(rank, cap) +
+              text(
+                (rank ? W.dropText(i, rank) + " • " : "") +
+                  W.dropText(i, 1) +
+                  " per rank",
+                "gearEffect",
+              ) +
+              mini(
+                rank === cap
+                  ? "Fully upgraded"
+                  : source +
+                      " • 1 in " +
+                      chance +
+                      " • " +
+                      (need === 1
+                        ? "Next guaranteed"
+                        : "Within " + need + " more"),
+              ),
+            "box gearItem",
+          );
+        })
+        .join("") +
+      caption(
+        "River Town raises the base to 20h. The Harbour raises it to 40h. New clocks extend your next absence.",
+      )
+    );
+  }
+  if (buffsTab === 2)
+    return (
+      header +
+      caption(
+        "Current production including gear, weather and active bonuses.",
+      ) +
+      [
+        ["Pick damage", G.pickPower(s) + " base"],
+        ["Pick speed", "+" + G.comboSpeed(s) + "%"],
+        ["Drill damage", G.drillPower(s) + " base"],
+        [
+          "Drill speed",
+          s.parked
+            ? "Parked"
+            : mult(
+                G.drillRate(s) *
+                  (s.rested && !s.left && G.drills(s) ? 1.25 : 1),
+              ),
+        ],
+        [
+          "Water from rocks",
+          mult(
+            G.bonus(s) *
+              (s.journal.bonusTime ? 2 : 1) *
+              (s.living.event === L.RAIN ? 3 : 1),
+          ),
+        ],
+        ["Pump", Number(G.pump(s).toFixed(2)) + " L/min"],
+        ["Rare minerals", mult(G.rareMultiplier(s))],
+        ["Forge speed", mult(G.forgeRate(s))],
+        ["Boat speed", mult(G.boatSpeed(s))],
+        ["Medal damage", "+" + s.journal.power * 0.5 + "%"],
+        ["Pick edge", "+" + W.effect(s, W.PICK) + "%"],
+        ["Offline limit", G.limit(s) + "h"],
+      ]
+        .map(([name, v]) => line(name, text(v, "green"), "line box"))
+        .join("") +
+      caption(
+        "Fractional damage accumulates across hits. Submerged water bonuses apply per tile.",
+      )
+    );
+  const effects = activeBuffs();
+  return (
+    header +
+    (effects.length
+      ? effects
+          .map(({ name, description, tag, img }) =>
+            text(
+              line(icon(img) + " " + name, tag, "barrow green") +
+                mini(description),
+              "box",
+            ),
+          )
+          .join("")
+      : caption("No active buffs. Fill the tank to 25% for faster drills.")) +
+    btn("quick", "Boost belt • " + s.belt.length + " stored", "wide ghost")
+  );
+}
+const valleyCanvas = document.createElement("canvas");
+valleyCanvas.width = 224;
+valleyCanvas.height = 166;
+valleyCanvas.setAttribute(
+  "aria-label",
+  "Restoration map. Tap animals to record a sighting.",
+);
+const valley = landscape(valleyCanvas);
+let lastValley = 0;
+function drawValley() {
+  valley.draw(s, G.town(s), (i, j) => G.has(s, i, j));
+}
+function sight(i) {
+  if (W.spot(s, G.town(s), i)) {
+    chime();
+    toast(W.species[i][0] + " • +2 gems and 90s of faster drills", 3000);
+  } else
+    toast(
+      s.world.seen & (1 << i)
+        ? W.species[i][0] + " already recorded"
+        : W.habitat(i),
+    );
+  on();
+  save();
+}
+valleyCanvas.onclick = (e) => {
+  const bounds = valleyCanvas.getBoundingClientRect(),
+    x = ((e.clientX - bounds.left) * 224) / bounds.width,
+    y = ((e.clientY - bounds.top) * 166) / bounds.height;
+  const i = valley.hit(x, y);
+  enableAudio();
+  if (i != null) sight(i);
+  else if (G.town(s) && x > 63 && x < 100 && y > 90 && y < 133) go("River");
+  else if (!G.town(s))
+    toast("Fill your tank and open gate 10 to restore the spring.");
+  else toast("Tap an animal marked ! or visit Wildlife.");
+};
+function wildlifeUI(n) {
+  return (
+    summary("Species recorded", W.sightings(s) + " / " + W.species.length) +
+    caption(
+      "Tap a visitor marked ! on the map. Each new sighting earns 2 gems and 90s of +10% drill speed.",
+    ) +
+    rows(
+      W.species.map(([name], i) => {
+        const seen = s.world.seen & (1 << i);
+        return row(
+          "",
+          name,
+          W.habitat(i),
+          seen
+            ? text("Logged", "green")
+            : W.present(s, n, i)
+              ? btn("spot:" + i, "Record", "mint")
+              : text("Away", "sub"),
+        );
+      }),
+    )
+  );
+}
+function skyUI() {
+  const { phase, sky } = W.season(s);
+  return action(
+    "weather",
+    icon(sky === 1 ? "water" : sky === 3 ? "gem" : "leaf") +
+      W.phases[phase] +
+      " • " +
+      (s.living.event === L.RAIN ? "Monsoon" : W.skies[sky]) +
+      " ›",
+    "green",
+  );
+}
+function forecast() {
+  const { phase, sky, until, change } = W.season(s);
+  return (
+    summary(
+      W.phases[phase],
+      clock(until) + " to " + W.phases[(phase + 1) % 4],
+    ) +
+    summary(
+      s.living.event === L.RAIN ? "Monsoon" : W.skies[sky],
+      clock(change),
+    ) +
+    caption(
+      s.living.event === L.RAIN
+        ? "Triple mining water replaces regular rain."
+        : W.climate[sky],
+    ) +
+    W.skies
+      .map((name, i) =>
+        line(name, W.climate[i], "line box " + (sky === i ? "green" : "")),
+      )
+      .join("") +
+    caption(
+      "A day lasts 12 minutes. Weather shifts every 3 minutes. Look for different visitors at night or in rain and wind.",
+    ) +
+    btn("wildlife", "Wildlife journal", "mint wide")
+  );
+}
 function resources() {
+  buffBar();
   const items = [
     ["stone", s.stone],
     ["copper", s.copper],
@@ -880,14 +1221,14 @@ const unlocks = {
 let unlocked = 0;
 
 let livingTab = 0;
-const leftTime = (n) => clock(Math.ceil(n));
+
 function livingBadge() {
   const w = s.living;
   const pending = w.pending >= 0,
     active = w.site >= 0;
   const site = L.sites[pending ? w.pending : w.site],
     event = L.events[w.event];
-  let top = event ? event[0] + "  " + leftTime(w.seconds) : "";
+  let top = event ? event[0] + "  " + clock(w.seconds) : "";
   let bottom = pending
     ? "Explore • " + site[0] + " ›"
     : active
@@ -897,7 +1238,7 @@ function livingBadge() {
             "/6"
           : site[0]) +
         "  " +
-        leftTime(w.remaining)
+        clock(w.remaining)
       : "";
   if (!top && !bottom) return "";
   return action(
@@ -956,7 +1297,7 @@ function livingUI() {
     body += text(
       line(
         icon(site[2]) + " " + site[0],
-        w.pending >= 0 ? "Found!" : leftTime(w.remaining),
+        w.pending >= 0 ? "Found!" : clock(w.remaining),
         "barrow gold",
       ) +
         text(site[3], "copy") +
@@ -990,11 +1331,7 @@ function livingUI() {
     );
   if (event)
     body += text(
-      line(
-        icon(event[2]) + " " + event[0],
-        leftTime(w.seconds),
-        "barrow green",
-      ) +
+      line(icon(event[2]) + " " + event[0], clock(w.seconds), "barrow green") +
         bar(w.seconds, event[1]) +
         text(event[3], "copy"),
       "box",
@@ -1003,7 +1340,7 @@ function livingUI() {
     body += text(
       line(
         "Next event",
-        s.total ? leftTime(w.next) : "Start mining",
+        s.total ? clock(w.next) : "Start mining",
         "barrow green",
       ) +
         mini(
@@ -1039,17 +1376,9 @@ function mineUI() {
       bar(s.done, G.quota(s)) +
       tracker(),
   );
-  let j = s.journal;
-  const msg =
-    s.left > 0
-      ? rewards[s.timed][0] + " " + clock(s.left)
-      : j.bonusTime > 0
-        ? "2× water " + clock(j.bonusTime)
-        : "";
   paint(
     over,
     livingBadge() +
-      (msg ? action("quick", msg, "hint") : "") +
       (s.chests.length
         ? action("chest", icon("chest"), "floatChest new", "Open Drift Chest")
         : "") +
@@ -1110,6 +1439,8 @@ function mineUI() {
   for (let [i, it] of shop[tab].entries()) {
     const q = G.quote(s, it);
     let txt = it[1] + (it[7] && q.lv ? " " + q.lv : "");
+    const part = { tip: 0, belt: 1, tray: 2 }[it[0]];
+    if (part != null && s.world.ranks[part]) txt += " ★";
     let control = q.full
       ? text("Built", "green")
       : s.depth < it[6]
@@ -1147,7 +1478,10 @@ function forgeUI() {
       q ? q.total - q.n + " / " + q.total : "",
     ) +
       bar(q ? q.total - q.n + q.time / 3 : 0, q?.total || 1) +
-      line("4 ore per bar", s.extra[4] ? "Hot forge" : "3s base time"),
+      line(
+        "4 ore per bar",
+        G.forgeRate(s) !== 1 ? mult(G.forgeRate(s)) + " speed" : "3s base time",
+      ),
     "box",
   );
   let body = "";
@@ -1217,26 +1551,8 @@ function surfaceUI() {
   let n = G.town(s),
     gate = thresholds[n],
     pr = projects[sel];
-  let map = picture(
-    "Surface",
-    172,
-    758,
-    (n > 0 ? action("go:River", "", "hot", "River expeditions") : "") +
-      (n > 0 ? '<i class="shine" style="left:26%;top:63%"></i>' : ""),
-    !n ? "filter:sepia(1) brightness(.58)" : n < 3 ? "filter:saturate(.7)" : "",
-  );
-  if (n >= 4)
-    map = map.replace(
-      "</div>",
-      crop(
-        "Surface",
-        48,
-        376,
-        280,
-        184,
-        "position:absolute;right:7%;top:4%;width:31.56%;clip-path:polygon(0 48%,9% 44%,25% 18%,25% 2%,40% 2%,40% 11%,66% 11%,81% 41%,100% 41%,100% 100%,67% 100%,67% 94%,8% 94%,8% 50%)",
-      ) + "</div>",
-    );
+  const map = '<div id="valley"></div>';
+  const lockDepth = [0, 0, 0, 0, 0, 150, 250, 400][n];
   let info = text(
     line(
       icon("water") + " Water delivered",
@@ -1244,13 +1560,18 @@ function surfaceUI() {
     ) +
       bar(s.sent, gate || s.sent) +
       line(
-        gate && s.sent >= gate ? "Explore deeper" : "Next unlock",
-        towns[n] || "Restored",
+        gate
+          ? s.sent >= gate
+            ? "Open gate " + lockDepth
+            : "Next district"
+          : "Valley restored",
+        towns[n] || "8 / 8",
       ),
     "box",
   );
   let body = "";
-  if (!n) body = lock("Open gate 10 to restore the Spring.");
+  if (tab === 3) body = wildlifeUI(n);
+  else if (!n) body = lock("Open gate 10 to restore the Spring.");
   else if (!tab) {
     body =
       text(
@@ -1345,10 +1666,10 @@ function surfaceUI() {
     ),
   );
   return (
-    sceneTitle("Willow Pond") +
+    line(n ? towns[n - 1] : "Dry valley", skyUI(), "line box") +
     map +
     info +
-    tabs(["Projects", "Irrigation", "Activities"]) +
+    tabs(["Projects", "Irrigation", "Activities", "Wildlife"]) +
     body +
     (tab === 2 ? shortcuts : "")
   );
@@ -1765,7 +2086,11 @@ function shrineUI() {
     picture("Prestige", 266, 679) +
     summary("Depth " + s.depth, icon("pearls") + " +" + s.earned + " Pearls") +
     rows([
-      row("surface", "Keep", "Surface, research, relics, gems and collections"),
+      row(
+        "surface",
+        "Keep",
+        "Surface, wildlife, gear, research, relics, gems and collections",
+      ),
       row("drill", "Reset", "Depth, ore, bars, drills, tank and power"),
     ]) +
     btn("review", "Review flood →", "wide");
@@ -1938,6 +2263,11 @@ function render() {
       .querySelector('[data-act="' + focus + '"]')
       ?.classList.add("focusStep");
   }
+  if (page === "Surface") {
+    const box = $("#valley");
+    if (!box.contains(valleyCanvas)) box.append(valleyCanvas);
+    drawValley();
+  }
   const garden = page === "Gardens";
   if (garden || page === "Fossils") {
     const h = garden ? 824 : 776;
@@ -1958,7 +2288,13 @@ function showDialog() {
     t = G.tank(s),
     a = areas[G.band(s)];
   const pair = (n, v) => line(n, text(v, "green"), "line box");
-  if (modal === "living") {
+  if (modal === "buffs") {
+    h = "Buffs & equipment";
+    body = buffsUI();
+  } else if (modal === "weather") {
+    h = "Valley forecast";
+    body = forecast();
+  } else if (modal === "living") {
     h = "Living water";
     body = livingUI();
   } else if (modal === "welcome") {
@@ -2093,7 +2429,7 @@ function showDialog() {
   } else if (modal === "settings") {
     h = "Aquifer";
     body =
-      caption("Water Miner • 0.4 • Local save") +
+      caption("Water Miner • 0.5 • Local save") +
       btn("welcome", "Replay onboarding", "wide mint") +
       btn("goals", "Goals, medals & tips", "wide ghost") +
       btn("living", "Discoveries & events", "wide ghost") +
@@ -2235,7 +2571,10 @@ function showDialog() {
           "drill",
           "Overdrive",
           "Double speed • 3 power",
-          btn("boost", s.depth < 75 ? "D.75" : "Start"),
+          btn(
+            "boost",
+            s.depth < 75 ? "D.75" : s.boost ? clock(s.boost) : "Start",
+          ),
         ),
       ]) +
       pair("Power", s.power.toFixed(1)) +
@@ -2626,6 +2965,30 @@ function run(str) {
       go("Mine");
       if (a === "begin" && s.total) pop("waterInfo");
       break;
+    case "buffs":
+      buffsTab = 0;
+      pop("buffs");
+      break;
+    case "gear":
+      buffsTab = 1;
+      s.world.newCount = 0;
+      pop("buffs");
+      break;
+    case "buffTab":
+      buffsTab = i;
+      if (i === 1) s.world.newCount = 0;
+      dialog.scrollTop = 0;
+      break;
+    case "weather":
+      pop("weather");
+      break;
+    case "wildlife":
+      go("Surface");
+      tab = 3;
+      break;
+    case "spot":
+      sight(i);
+      break;
     case "goals":
       journalTab = 0;
       pop("goals");
@@ -3010,8 +3373,8 @@ function run(str) {
       break;
     }
     case "boost":
-      if (s.depth < 75 || s.power < 3 || s.boost)
-        return toast("Need 3 stored power");
+      if (s.boost) return toast("Overdrive active • " + clock(s.boost));
+      if (s.depth < 75 || s.power < 3) return toast("Need 3 stored power");
       s.power -= 3;
       s.boost = G.has(s, 3, 0) ? 30 : 20;
       close();
@@ -3048,7 +3411,7 @@ function run(str) {
   }
 }
 function parseSave(data) {
-  const v = L.migrate(J.migrate(JSON.parse(data))),
+  const v = W.migrate(L.migrate(J.migrate(JSON.parse(data)))),
     base = G.fresh();
   if (
     !v ||
@@ -3070,7 +3433,7 @@ function parseSave(data) {
       );
     return typeof x === "boolean";
   }
-  if (!valid(v) || !L.valid(v.living)) throw Error();
+  if (!valid(v) || !L.valid(v.living) || !W.valid(v.world)) throw Error();
   for (let k of Object.keys(base))
     if (
       !(k in v) ||
@@ -3138,12 +3501,20 @@ function save() {
 function resume() {
   const sec = Math.max(0, (Date.now() - s.at) / 1000);
   if (sec >= 1) {
+    const oldRanks = [...s.world.ranks];
     let old = s.depth,
       credited = G.limit(s) * 60,
       r = G.offline(s, sec);
     if (sec >= 60) {
       let minutes = Math.min(sec / 60, credited);
       report =
+        s.world.ranks
+          .map((n, i) =>
+            n > oldRanks[i]
+              ? note(W.drops[i][0] + " • " + W.dropText(i, n - oldRanks[i]))
+              : "",
+          )
+          .join("") +
         caption(
           "Away " +
             Math.floor(sec / 3600) +
@@ -3169,6 +3540,7 @@ function resume() {
     }
   }
   seenTown = G.town(s);
+  lastDrop = s.world.newCount;
   save();
   on();
 }
@@ -3208,12 +3580,13 @@ document.addEventListener("click", (e) => {
 });
 let clicking = false;
 document.addEventListener("pointerdown", (e) => {
-  clicking = !!e.target.closest("button");
+  clicking = !!e.target.closest("button, #valley");
 });
 for (let ev of ["pointerup", "pointercancel"])
   document.addEventListener(ev, () => {
     clicking = false;
   });
+let lastDrop = 0;
 let carry = 0,
   lastDraw = 0;
 function frame(now) {
@@ -3266,6 +3639,17 @@ function frame(now) {
     chime();
     toast(towns[seenTown - 1] + " restored!");
     on();
+  }
+  if (s.world.newCount > lastDrop) {
+    const i = s.world.log[0];
+    chime();
+    toast("Rare find! " + W.drops[i][0] + " • " + W.dropText(i, 1), 3400);
+    on();
+  }
+  lastDrop = s.world.newCount;
+  if (page === "Surface" && s.motion && !dialog.open && now - lastValley > 75) {
+    drawValley();
+    lastValley = now;
   }
   if ((dirty || now - lastUI > 500) && !clicking) {
     render();

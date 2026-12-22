@@ -21,11 +21,19 @@
       crossorigin
     />
     <link rel="preload" as="image" href="art/Pixel.png" />
-    <link rel="stylesheet" href="style.css?v=0.4.0" />
+    <link
+      rel="preload"
+      as="font"
+      href="art/digits.woff2"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="style.css?v=0.5.0" />
   </head>
   <body>
     <main id="app">
       <header id="hud"></header>
+      <div id="statusBar"></div>
       <section id="view">
         <div id="play">
           <div id="title"></div>
@@ -48,6 +56,6 @@
       <div id="toast" role="status"></div>
       <dialog id="dialog"><div id="sheet"></div></dialog>
     </main>
-    <script type="module" src="app.js?v=0.4.0"></script>
+    <script type="module" src="app.js?v=0.5.0"></script>
   </body>
 </html>

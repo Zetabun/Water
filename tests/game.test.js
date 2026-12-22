@@ -162,10 +162,10 @@ test("8 hours away parks the mine while the three activities continue", () => {
   assert.ok(!s.parked);
 });
 test("offline tiers and rested credit are capped", () => {
-  for (const hours of [12, 24, 48]) {
+  for (const hours of [8, 20, 40]) {
     const s = ready();
-    if (hours >= 24) s.sent = 5000;
-    if (hours === 48) {
+    if (hours >= 20) s.sent = 5000;
+    if (hours === 40) {
       s.record = 400;
       s.sent = 150000;
       s.buildings[6] = 1;

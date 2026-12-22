@@ -2,6 +2,26 @@
 
 Mine the rock face, catch water in the shaft and bring a valley back to life. Aquifer is a portrait browser game. Open the play link on a phone or use a mouse on desktop.
 
+## Update 0.5 — Living valley
+
+Open **Surface** to see the dry basin fill, from the first spring to the Delta. Restored districts and completed projects change the scenery. Tap the weather to see the forecast. A full day takes 12 minutes. Weather changes every three minutes and affects production even when another screen is open.
+
+- Rain adds 5% water from rocks. A Monsoon replaces rain with its usual triple yield.
+- A breeze adds 5% forge speed. Mist boosts rare mineral odds by 10%.
+- Tap an animal marked **!** or record it under **Wildlife**. Each of the 12 species awards two gems and 90 seconds of +10% drill speed once. Extra sightings of new species extend the timer. Check after dark, in rain and in a breeze.
+
+Tap **Buffs** under the resource strip for timers, charges, pressure effects and current production. **Gear** shows your permanent finds, odds and how many more actions can guarantee a drop. Equipment applies automatically and survives the Great Flood.
+
+| Source | Find | Chance | Per rank | Maximum |
+|---|---|---|---|---|
+| Completed geode | Diamond edge | 1 in 10 | +2% pick damage | +10% |
+| Golden rock | Amber bearing | 1 in 20 | +2% drill speed | +10% |
+| Collected shell | Pearl mesh | 1 in 40 | +2% rock water | +10% |
+| Smelted bar | Ember brick | 1 in 120 | +3% forge speed | +15% |
+| River expedition | Tide clock | 1 in 240 | +1 hour offline | +8 hours |
+
+The first bearing is guaranteed within five golden rocks and the first new clock within 120 trips. Otherwise the guarantee is twice the listed denominator, counted separately for each part. A successful drop resets that part's counter.
+
 ## Update 0.4 — Living water
 
 Open **Events** beside the Water shop tab to see active effects and your discovery journal. The first find waits after 18 breaks in this update, including on existing saves. After that, discoveries take 80–160 more breaks each. Open a find when ready. Each type appears once before repeats, and exploring all five permanently adds 5% to mining water yield.
@@ -46,7 +66,7 @@ Break touching wet seams or matching ore by hand to chain up to five tiles. Keep
 
 Progress is stored in this browser on this device. Use **Settings → Export save** before clearing browser data or moving devices. Importing replaces the current save. Avoid playing in multiple tabs at once.
 
-Offline production starts at 12 hours, rises to 24 at River Town and reaches 48 with the Harbour. Drills park after 20 minutes at a funded gate. Other unlocked jobs keep running up to the offline limit. A maximum of six unopened chests can accumulate. Timed boosts pause while away unless enabled in Settings.
+New games start with 8 hours of offline production. The base rises to 20 hours at River Town and 40 with the Harbour. Tide clocks add up to 8 hours, for a maximum of 48. Existing saves receive four clock ranks, or eight with the Harbour, preserving their prior limit. Clocks earned during an absence apply to the next one. Drills park after 20 minutes at a funded gate. Other unlocked jobs keep running up to the offline limit. A maximum of six unopened chests can accumulate. Timed chest boosts pause while away unless enabled in Settings. Wildlife bonuses and event timers always pause.
 
 ## Development
 
@@ -55,6 +75,9 @@ Serve the repository root over HTTP, for example with `python -m http.server 800
 - `data.js` defines the economy, unlocks and catalogues.
 - `game.js` runs the simulation for live play and offline returns.
 - `art.js` draws the mine, particles, water, garden and fossil boards. The artwork in `art/` supplies scenery and sprites.
+- `world.js` tracks climate, sightings and permanent gear. `valley.js` draws the animated surface and handles wildlife hit testing.
 - `app.js` handles input, menus, sound and saves.
+
+The custom tabular pixel digits in `art/digits.woff2` cover gate labels and countdowns. To regenerate them run `python tools/digits.py` with FontTools and Brotli installed.
 
 GitHub Pages serves the root of `main`. Pixelify Sans is bundled under the [SIL Open Font License](art/FONT-LICENSE.txt).

@@ -6,7 +6,7 @@ import {
   irrigated,
   skeleton,
   comboSpeed,
-} from "./game.js?v=0.4.0";
+} from "./game.js?v=0.5.0";
 import { fmt, minerals } from "./data.js";
 const sheets = {};
 export function atlas(name) {
@@ -125,7 +125,7 @@ function path(c, coords, color, width = 1) {
   c.stroke();
 }
 function label(c, txt, x, y, color, size = 9) {
-  c.font = size + "px Pixel,monospace";
+  c.font = size + "px Digits,Pixel,monospace";
   c.textAlign = "center";
   x = Math.max(22, Math.min(202, x));
   c.lineWidth = 2;
