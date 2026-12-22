@@ -2565,6 +2565,71 @@ function relicUI() {
   );
 }
 
+function nextBoatPart() {
+  const part = boatParts[s.parts];
+  if (!part) return "Boat complete • Spend Notes at the travelling merchant.";
+  const [name, cost] = part,
+    missing = cost - s.notes;
+  const lock =
+    s.parts === 2 && G.town(s) < 3
+      ? "Restore the Pond"
+      : s.parts === 3 && G.town(s) < 5
+        ? "Restore River Town"
+        : "";
+  return (
+    name +
+    " • " +
+    cost +
+    " Notes" +
+    (lock
+      ? " • " + lock
+      : missing > 0
+        ? " • " + missing + " more"
+        : " • Ready to fit")
+  );
+}
+function expeditionHelp() {
+  return (
+    text(
+      text("Notes pay for permanent boat upgrades.", "green") +
+        mini(
+          "Every route earns Notes, even while you mine or play elsewhere. They carry over after a Great Flood.",
+        ) +
+        mini(
+          s.parts
+            ? "Fit each part in order on the Boat tab."
+            : "Spend your first 6 Notes on the Lantern for a bonus gem when you hit all three buoys.",
+        ) +
+        mini(nextBoatPart()) +
+        btn("tab:1", "Boat upgrades • " + fmt(s.notes) + " Notes", "wide mint"),
+      "box",
+    ) +
+    text(
+      text("Which route should I take?", "gold") +
+        mini(
+          "Main channel earns Notes fastest. Mud banks adds relic salvage. Crystal narrows adds Lab samples after gate 50.",
+        ) +
+        mini(
+          "Autopilot repeats your route, even offline up to your cap. Switching routes restarts the timer.",
+        ) +
+        mini(
+          "Each gold » skips 20 seconds. Hit all three in one trip for 1 extra Note.",
+        ),
+      "box",
+    ) +
+    text(
+      text("Other ways to spend Notes", "gold") +
+        mini(
+          "The travelling merchant offers gear for Notes at the Meadow. Some wildlife requests also cost 2 Notes.",
+        ) +
+        (s.sent >= 210
+          ? btn("merchant", "Visit merchant", "wide ghost")
+          : mini("Send 210 L to restore the Meadow.")),
+      "box",
+    ) +
+    btn("close", "Back to expeditions", "wide ghost")
+  );
+}
 function riverUI() {
   let duration = routes[s.route][1];
   const buoy =
@@ -2587,10 +2652,18 @@ function riverUI() {
       row(
         ["wave", "crate", "gem"][i],
         a,
-        Math.round(sec / 60) + " min   " + ["2 notes", "Salvage", "Sample"][i],
+        Math.round(sec / 60) +
+          " min • " +
+          notes * (s.parts >= 3 ? 2 : 1) +
+          " Notes" +
+          ["", " + " + (s.parts >= 4 ? 2 : 1) + " salvage", " + 1 sample"][i],
         btn(
           "sail:" + i,
-          i === s.route && s.sailing ? "Sailing" : "Sail",
+          i === 2 && s.record < 50
+            ? "Gate 50"
+            : i === s.route && s.sailing
+              ? "Sailing"
+              : "Sail",
           s.route === i && s.sailing ? "mint" : "",
         ),
       ),
@@ -2598,11 +2671,16 @@ function riverUI() {
   );
   if (tab === 1)
     body = rows(
-      boatParts.map(([a, n, desc], j) =>
+      boatParts.map(([a, n], j) =>
         row(
           ["power", "sail", "notes", "pier"][j],
           a,
-          desc,
+          [
+            "All 3 buoys add 1 gem",
+            "+20% boat speed",
+            "Double route Notes • Pond",
+            "Double bank salvage • River Town",
+          ][j],
           s.parts > j
             ? text("Fitted", "green")
             : price("boat:" + j, "notes", n, s.parts === j && s.notes >= n),
@@ -2612,7 +2690,16 @@ function riverUI() {
   if (tab === 2)
     body = rows([
       row("notes", "Survey log", s.trips + " trips • " + s.notes + " notes"),
-      row("crate", "Salvage", s.salvage + "/3 toward a relic fragment"),
+      row(
+        "crate",
+        "Mud bank salvage",
+        s.salvage + " stored • 3 per relic fragment",
+      ),
+      row(
+        "gear",
+        "Machine salvage",
+        fmt(s.deep.salvage) + " stored • 1 every 3 trips on any route",
+      ),
       row(
         "lens",
         "Brass compass",
@@ -2648,22 +2735,55 @@ function riverUI() {
   );
   return (
     sceneTitle("River expeditions") +
-    map +
+    (tab === 0 ? map : "") +
     text(
       line(icon("notes") + " Willow Fork", s.charts + "/6 charted") +
         bar(s.sailing ? s.boat / duration : s.charts / 6) +
         line(
-          s.notes +
-            " notes  " +
-            (s.sailing ? clock((duration - s.boat) / G.boatSpeed(s)) : ""),
-          "Auto pilot " + toggler("toggle:autoBoat", s.autoBoat),
+          s.sailing
+            ? routes[s.route][0] +
+                " • " +
+                clock((duration - s.boat) / G.boatSpeed(s))
+            : "Docked",
+          "Autopilot " + toggler("toggle:autoBoat", s.autoBoat),
         ),
       "box",
     ) +
+    (G.town(s)
+      ? text(
+          line(
+            icon("notes") + " " + fmt(s.notes) + " Notes",
+            btn("notesHelp", "What are Notes?", "ghost"),
+            "barrow gold",
+          ) +
+            mini(
+              s.parts < 4
+                ? "Spend Notes on the Boat tab. " + nextBoatPart()
+                : nextBoatPart(),
+            ),
+          "box",
+        )
+      : "") +
     tabs(["Map", "Boat", "Finds"]) +
     (G.town(s)
-      ? (tab === 0 ? caption("Tap » to steer • " + s.buoys + "/3 buoys") : "") +
-        body
+      ? (tab === 0
+          ? caption(
+              "Tap » to skip 20s • " +
+                s.buoys +
+                "/3 for +1 Note" +
+                (s.parts ? " and a gem" : ""),
+            )
+          : tab === 1
+            ? caption("Fit parts in order. Upgrades survive floods.")
+            : "") +
+        body +
+        (tab === 0
+          ? caption(
+              "Base rewards per trip. Switching routes restarts the timer.",
+            )
+          : tab === 1 && s.sent >= 210
+            ? btn("merchant", "Spend Notes on gear ›", "wide ghost")
+            : "")
       : lock("Restore the Spring at gate 10."))
   );
 }
@@ -3509,6 +3629,9 @@ function showDialog() {
       caption(detail) +
       btn(id, cta, "wide mint") +
       btn("close", "Continue", "wide ghost");
+  } else if (modal === "notesHelp") {
+    h = "Expeditions & Notes";
+    body = expeditionHelp();
   } else if (modal === "waterInfo") {
     h = "Your reservoir";
     body = waterGuide();
@@ -3628,7 +3751,7 @@ function showDialog() {
   } else if (modal === "settings") {
     h = "Aquifer";
     body =
-      caption("Water Miner • 0.10 • Local save") +
+      caption("Water Miner • 0.10.1 • Local save") +
       btn("welcome", "Replay onboarding", "wide mint") +
       btn("next", "Field notes & next unlock", "wide ghost") +
       btn("goals", "Goals, medals & tips", "wide ghost") +
@@ -4871,15 +4994,25 @@ function run(str) {
       chime();
       break;
     }
-    case "steer":
+    case "notesHelp":
+      pop("notesHelp");
+      break;
+    case "steer": {
+      const third = s.buoys === 2;
       if (G.steer(s)) {
         chime();
-        toast(s.buoys === 3 ? "All buoys • bonus find!" : "20 seconds faster!");
+        toast(
+          third
+            ? "All buoys • +1 Note" + (s.parts ? " and +1 gem" : "")
+            : "20 seconds faster!",
+        );
       }
       break;
+    }
     case "sail":
-      if (!G.town(s) || (i === 2 && s.record < 50))
-        return toast("Explore deeper to unlock");
+      if (!G.town(s)) return toast("Restore the Spring at gate 10");
+      if (i === 2 && s.record < 50)
+        return toast("Open gate 50 to reach Crystal narrows");
       G.sail(s, i);
       toast(routes[i][0]);
       break;
@@ -4892,6 +5025,7 @@ function run(str) {
       s.notes -= n;
       s.parts++;
       chime();
+      toast(boatParts[i][0] + " fitted • " + boatParts[i][2]);
       break;
     }
     case "rotate": {
