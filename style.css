@@ -1200,3 +1200,255 @@ textarea {
     min-height: 7.6cqw;
   }
 }
+#statusBar .mapLink {
+  white-space: nowrap;
+  border-left: 1px solid #57486f;
+}
+.treasureHub .tabs {
+  justify-content: space-between;
+  gap: 0.2cqw;
+  padding: 0;
+  top: 8cqw;
+  font-size: 4.1cqw;
+}
+.treasureHub .tabs button {
+  min-width: 0;
+  padding-inline: 0.9cqw;
+}
+.treasureHub .box,
+.caveCard,
+.cache {
+  padding: 2.6cqw;
+}
+.treasureHub .barrow,
+.caveCard,
+.cache {
+  font-size: 4.5cqw;
+}
+.foundBanner {
+  background: #432948;
+  color: #ffdb65;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2cqw;
+  width: 100%;
+  min-height: 11cqw;
+  font-size: 4.5cqw;
+  border-bottom: 2px solid #ffcb6e;
+}
+.foundBanner .sprite {
+  width: 7cqw;
+}
+.caveCard,
+.cache {
+  background: #251d3c;
+  margin: 2cqw 0;
+  border: 2px solid #625284;
+  box-shadow: 0 3px #0c0716;
+}
+.caveCard .barrow:last-child {
+  font-size: 4.1cqw;
+  color: #9cfad4;
+}
+.cavePan {
+  overflow: hidden;
+  background: #17102a;
+}
+.caveCard .cavePan {
+  margin: -2.6cqw -2.6cqw 2cqw;
+}
+.cavePan svg,
+.caveGrid svg,
+.lootHero svg,
+.lootArt svg {
+  display: block;
+  width: 100%;
+}
+.caveGrid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  margin: auto;
+  width: min(100%, 43dvh);
+  gap: 1cqw;
+  padding: 1.5cqw;
+  background: #100b22;
+  box-shadow: inset 0 0 0 2px #554777;
+}
+.caveGrid.four {
+  grid-template-columns: repeat(4, 1fr);
+}
+.caveGrid button {
+  display: grid;
+  place-items: center;
+  position: relative;
+  touch-action: manipulation;
+  padding: 0;
+  background: #383253;
+  color: var(--hue);
+  box-shadow:
+    inset 0 3px #575178,
+    inset 0 -4px #201931;
+  aspect-ratio: 1;
+  min-width: 0;
+  font-size: 6cqw;
+}
+.caveGrid .sprite,
+.caveGrid svg {
+  width: 78%;
+}
+.caveGrid .rock .sprite {
+  width: 62%;
+  opacity: 0.65;
+}
+.caveGrid .pipe svg {
+  width: 100%;
+}
+.caveGrid .empty {
+  background: #19132a;
+  box-shadow: none;
+}
+.caveGrid .lava {
+  background: #6c2e41;
+  box-shadow:
+    inset 0 3px #a7554a,
+    inset 0 -4px #35142a;
+}
+.caveGrid .cool:after {
+  content: "+";
+  font-size: 4.4cqw;
+  color: #8199bc;
+}
+.caveGrid .flooded {
+  background: #115b9b;
+  color: #68dfff;
+  box-shadow:
+    inset 0 3px #2f98d4,
+    inset 0 -4px #184e89;
+}
+.caveGrid .lit {
+  background: #574069;
+  outline: 2px solid var(--hue);
+  outline-offset: -2px;
+}
+.caveGrid .seal {
+  box-shadow:
+    inset 0 0 0 1cqw #54406c,
+    inset 0 0 0 1.4cqw #aa7eff;
+}
+.caveGrid .start:before,
+.caveGrid .exit:after {
+  content: "➜";
+  position: absolute;
+  left: -2cqw;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #aaffec;
+  text-shadow: 2px 2px #141332;
+  font-size: 5.8cqw;
+}
+.caveGrid .exit:after {
+  color: #ffe066;
+  left: auto;
+  right: -2cqw;
+}
+.caveHelp {
+  font-size: 4.2cqw;
+  line-height: 1.22;
+  color: #c0c9f6;
+  padding: 1.8cqw 0;
+  min-height: 13cqw;
+}
+.payout {
+  color: var(--gold);
+  text-align: center;
+  background: #392640;
+  border: 1px solid #86566d;
+  padding: 2.2cqw;
+  font-size: 4.4cqw;
+  line-height: 1.3;
+  margin: 1.6cqw 0;
+}
+.lootHero {
+  display: grid;
+  justify-items: center;
+  background: radial-gradient(ellipse, #544376 0%, #271e43 45%, #171029 72%);
+  padding: 1cqw 0 2cqw;
+  color: var(--hue);
+  font-size: 5.2cqw;
+}
+.lootHero svg {
+  width: 29cqw;
+  filter: drop-shadow(0 0 2cqw var(--hue));
+}
+.lootTier {
+  display: flex;
+  align-items: center;
+  gap: 2cqw;
+  padding: 1.8cqw;
+  border-bottom: 1px solid #554777;
+  font-size: 4.4cqw;
+}
+.lootArt {
+  width: 14cqw;
+}
+.returnLinks {
+  padding: 0 1cqw 1.5cqw;
+}
+@keyframes arriveLoot {
+  0% {
+    transform: scale(0.25) translateY(-50%);
+  }
+  45% {
+    transform: scale(1.15) rotate(-6deg);
+    filter: brightness(2);
+  }
+  65% {
+    transform: rotate(7deg);
+  }
+  80% {
+    transform: rotate(-4deg);
+  }
+}
+@keyframes glint {
+  0% {
+    filter: brightness(2.5);
+    transform: scale(0.92);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #app:not(.quiet) .lootHero svg {
+    animation: arriveLoot 0.6s steps(7);
+  }
+  #app:not(.quiet) .caveGrid .struck,
+  #app:not(.quiet) .payout {
+    animation: glint 0.24s steps(4);
+  }
+}
+.sonar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1cqw;
+  margin: 1.5cqw auto;
+  width: min(55cqw, 30dvh);
+}
+.sonar button {
+  background: #164579;
+  box-shadow:
+    inset 0 3px #2589aa,
+    inset 0 -4px #122549;
+  min-height: 10cqw;
+  color: #80f6f3;
+  font-size: 5.5cqw;
+}
+.sonar button.charted {
+  background: #152539;
+  color: var(--gold);
+  box-shadow: none;
+}
+.caveChallenge {
+  font-size: 3.85cqw;
+  color: var(--gold);
+  text-align: center;
+  padding-bottom: 1.8cqw;
+}

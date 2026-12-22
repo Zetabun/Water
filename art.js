@@ -6,7 +6,7 @@ import {
   irrigated,
   skeleton,
   comboSpeed,
-} from "./game.js?v=0.5.0";
+} from "./game.js?v=0.6.0";
 import { fmt, minerals } from "./data.js";
 const sheets = {};
 export function atlas(name) {

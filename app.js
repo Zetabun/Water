@@ -1,3 +1,5 @@
+import * as T from "./treasure.js";
+import { treasureUI, lootText } from "./treasure-ui.js";
 import * as W from "./world.js";
 import { landscape } from "./valley.js";
 import { playClip, silence } from "./clips.js";
@@ -27,8 +29,8 @@ import {
   clock,
   iconFor,
   raw,
-} from "./data.js?v=0.5.0";
-import * as G from "./game.js?v=0.5.0";
+} from "./data.js?v=0.6.0";
+import * as G from "./game.js?v=0.6.0";
 import {
   icon,
   crop,
@@ -36,7 +38,7 @@ import {
   atlas,
   mineScreen,
   activityArt,
-} from "./art.js?v=0.5.0";
+} from "./art.js?v=0.6.0";
 const $ = (q) => document.querySelector(q);
 const hud = $("#hud"),
   panel = $("#panel"),
@@ -317,6 +319,35 @@ function close() {
   dialog.close();
   on();
 }
+let huntTab = 0,
+  huntMessage = "";
+const treasure = treasureUI({
+  line,
+  btn,
+  action,
+  caption,
+  bar,
+  mini,
+  text,
+  row,
+  rows,
+  tabs,
+});
+function hunt(tab, msg = "") {
+  huntTab = tab;
+  huntMessage = msg;
+  pop("hunt");
+}
+function activityFind() {
+  const t = s.treasure;
+  const i = T.sources.findIndex((x) => x[0] === page);
+  if (i < 0 || !t.waiting[i] || page === "Mine") return "";
+  return action(
+    "huntTab:1",
+    icon(T.sources[i][2]) + T.sources[i][1] + " • Investigate ›",
+    "foundBanner",
+  );
+}
 let buffsTab = 0;
 const mult = (n) => Number(n.toFixed(2)) + "×";
 function activeBuffs() {
@@ -435,6 +466,17 @@ function buffBar() {
       "Active buffs",
     ) +
       action(
+        "hunt",
+        (T.ready(s) + T.waiting(s) ? "★ " : "") +
+          "Maps " +
+          (s.treasure.run ? "›" : T.maps(s) || s.treasure.pieces + "/5"),
+        "mapLink " +
+          (T.maps(s) || s.treasure.run || T.waiting(s) || T.ready(s)
+            ? "gold"
+            : "green"),
+        "Maps, discoveries, contracts and loot",
+      ) +
+      action(
         "gear",
         w.newCount ? "★ Gear +" + w.newCount : "Gear ›",
         w.newCount ? "gold" : "green",
@@ -530,6 +572,7 @@ function buffsUI() {
         ["Forge speed", mult(G.forgeRate(s))],
         ["Boat speed", mult(G.boatSpeed(s))],
         ["Medal damage", "+" + s.journal.power * 0.5 + "%"],
+        ["Cavern water", "+" + T.mastery(s) + "%"],
         ["Pick edge", "+" + W.effect(s, W.PICK) + "%"],
         ["Offline limit", G.limit(s) + "h"],
       ]
@@ -887,6 +930,13 @@ function coach() {
       "chest",
     ],
     [
+      11,
+      T.tutorial(s) && s.opened > 0,
+      "Free treasure map",
+      "Tap Maps for a hidden cavern",
+      "hunt",
+    ],
+    [
       5,
       s.tiles.some((t) => t.geode),
       "Giant geode!",
@@ -1099,6 +1149,18 @@ function goalsUI() {
         [
           "Drift Chest",
           "After five drill breaks, choose a reward. Tap the chest by the shop tabs to use stored boosts.",
+        ],
+        [
+          "Maps",
+          "Open Maps below your resources. The first map comes with your first Drift Chest. Five pieces buy another trip. A star by Maps means finds or contracts are waiting.",
+        ],
+        [
+          "Hidden caverns",
+          "Pick one of two routes. The first clear of each adds 1% to water from rocks. Spend 10% of tank capacity for extra moves. Leaving pauses the challenge.",
+        ],
+        [
+          "Finds and Daily",
+          "Choose salvage from background discoveries or earn a map piece per contract. All three jobs earn a Golden chest. Stored reward chests open before Drift Chests.",
         ],
         [
           "Surface",
@@ -1379,7 +1441,7 @@ function mineUI() {
   paint(
     over,
     livingBadge() +
-      (s.chests.length
+      (T.chestCount(s)
         ? action("chest", icon("chest"), "floatChest new", "Open Drift Chest")
         : "") +
       (s.depth >= 15 ? action("abilities", "Skill", "floating") : ""),
@@ -2252,7 +2314,7 @@ function render() {
     pop("welcome");
   resources();
   play.hidden = page !== "Mine";
-  paint(panel, views[page]());
+  paint(panel, activityFind() + views[page]());
   const target = page === "Mine" && s.journal.tips ? goal()[2] : "";
   for (const el of panel.querySelectorAll(".focusStep"))
     el.classList.remove("focusStep");
@@ -2288,7 +2350,23 @@ function showDialog() {
     t = G.tank(s),
     a = areas[G.band(s)];
   const pair = (n, v) => line(n, text(v, "green"), "line box");
-  if (modal === "buffs") {
+  if (modal === "hunt") {
+    h = "Treasure maps";
+    body = text(treasure.hub(s, huntTab, huntMessage), "treasureHub");
+  } else if (modal === "cavern") {
+    h = T.caves[s.treasure.run.id][0];
+    body = treasure.cavern(s);
+  } else if (modal === "confirmBulk") {
+    h = "Open stored chests?";
+    body =
+      caption(
+        "Take supplies and all tier bonuses from " +
+          Math.min(100, T.chestCount(s)) +
+          " chests. This skips the option to choose boosts.",
+      ) +
+      btn("takeAll", "Take supplies", "wide mint") +
+      btn("huntTab:3", "Go back", "wide ghost");
+  } else if (modal === "buffs") {
     h = "Buffs & equipment";
     body = buffsUI();
   } else if (modal === "weather") {
@@ -2429,7 +2507,7 @@ function showDialog() {
   } else if (modal === "settings") {
     h = "Aquifer";
     body =
-      caption("Water Miner • 0.5 • Local save") +
+      caption("Water Miner • 0.6 • Local save") +
       btn("welcome", "Replay onboarding", "wide mint") +
       btn("goals", "Goals, medals & tips", "wide ghost") +
       btn("living", "Discoveries & events", "wide ghost") +
@@ -2470,6 +2548,7 @@ function showDialog() {
       "Break enough tiles to descend. Tap the depth at the top to see your next gate. A full tank opens the way once the requirements are met.",
       "At 50% and 75% the bottom rows flood. Break six rocks in one submerged spot to grow a shell. Release water below it to harvest.",
       "Gate 10 restores the spring. Open Surface and choose Activities. Use the small chest in Mine to jump to activities and boosts.",
+      "Tap Maps under your resources. Five pieces open a cavern. Check Finds for salvage and Daily for contracts. Reward chests never use one of your six free slots.",
       "After gate 25, smelt four ore into a bar. Upgrade tools in Forge. Earlier minerals are available through the book beside your depth.",
       "Automatic jobs continue when you leave. Unfamiliar gates wait for you. Export your save before switching devices.",
     ]
@@ -2502,10 +2581,12 @@ function showDialog() {
   } else if (modal === "quick") {
     h = "Activities & boosts";
     body =
+      btn("hunt", "Maps • Finds • Daily contracts", "wide mint") +
       rows([
         row(
           "chest",
-          "Drift Chest",
+          "Drift Chest" +
+            (T.bonusCount(s) ? " + " + T.bonusCount(s) + " rewards" : ""),
           s.chests.length +
             "/6 • " +
             (!s.chestStarted
@@ -2611,20 +2692,8 @@ function showDialog() {
         ? pair("Buy tip and belt", toggler("toggle:autoShop", s.autoShop))
         : "");
   } else if (modal === "chest") {
-    h = "Drift Chest   " + s.chests.length + "/6";
-    const b = s.chests[0];
-    body =
-      caption("Choose one reward") +
-      rows(
-        G.chestOptions(s).map((i) => {
-          let [n, d, img] =
-            i < 0
-              ? ["Supplies", "+" + (b ? 4 : 12) + " " + labels[raw(b)], raw(b)]
-              : rewards[i];
-          return row(img, n, d, btn("take:" + i, "Take"));
-        }),
-      ) +
-      mini("Boosts go into your belt. Open Activities to use them.");
+    h = "Chests • " + T.chestCount(s) + " stored";
+    body = treasure.openChest(s);
   } else if (modal === "boosts") {
     h = "Boost belt";
     body = beltUI() + btn("close", "Back to mine", "wide ghost");
@@ -2634,7 +2703,7 @@ function showDialog() {
       note("Reset this shaft permanently?") +
       pair("Pearls earned", "+" + s.earned) +
       caption(
-        "Keeps the surface, activities, gems, discoveries, research, relics and boosts. Resets depth, tools, tank, forge, ore and stone.",
+        "Keeps maps, caverns, gear, surface, activities, gems, discoveries, research, relics and boosts. Resets depth, tools, tank, forge, ore and stone.",
       ) +
       btn("close", "Keep exploring", "wide ghost") +
       btn("flood", "Flood the mine", "wide danger");
@@ -2947,6 +3016,7 @@ function run(str) {
       "control",
       "quick",
       "abilities",
+      "boosts",
       "backup",
       "load",
       "reset",
@@ -2957,6 +3027,84 @@ function run(str) {
     return pop(a);
   }
   switch (a) {
+    case "hunt":
+      hunt(0);
+      break;
+    case "huntTab":
+      hunt(i);
+      break;
+    case "probe": {
+      const msg = T.dive(s, i);
+      if (msg) {
+        chime();
+        hunt(1, "Shipwreck • " + msg);
+      } else tone(590, 0.23, 0.021, "sine", 720);
+      break;
+    }
+    case "salvage": {
+      const msg = T.investigate(s, i, j);
+      if (msg) {
+        chime();
+        hunt(1, T.sources[i][1] + " • " + msg);
+      }
+      break;
+    }
+    case "cash": {
+      const msg = T.claim(s, i);
+      if (msg) {
+        chime();
+        hunt(2, msg);
+      }
+      break;
+    }
+    case "swap":
+      if (T.reroll(s, i)) hunt(2, "New contract • progress starts now");
+      break;
+    case "enter":
+      if (!T.begin(s, i)) return hunt(0, "Collect five map pieces to enter.");
+      chime();
+      pop("cavern");
+      break;
+    case "delve":
+      if (s.treasure.run) pop("cavern");
+      break;
+    case "digCell": {
+      const r = s.treasure.run,
+        score = r?.score;
+      if (!T.dig(s, i)) return;
+      if (r.finished) {
+        if (T.won(r)) chime();
+        dialog.scrollTop = 0;
+      } else if (r.score > score) {
+        tone(480 + Math.min(17, r.score) * 28, 0.11, 0.025, "triangle", 1100);
+        if (s.haptic) navigator.vibrate?.(12);
+      } else if (r.id === 4) tone(150, 0.12, 0.03, "sawtooth", 70);
+      break;
+    }
+    case "fuel":
+      if (!T.refuel(s))
+        return toast("Need " + fmt(T.waterCost(s)) + " L in the mine tank");
+      chime();
+      break;
+    case "settle": {
+      const msg = T.settle(s);
+      if (msg) {
+        chime();
+        hunt(0, msg);
+      }
+      break;
+    }
+    case "bulk":
+      pop("confirmBulk");
+      break;
+    case "takeAll": {
+      const count = Math.min(100, T.chestCount(s));
+      const stats = snapshot();
+      for (let x = 0; x < count; x++) if (!G.take(s, -1)) break;
+      chime();
+      hunt(3, count + " chests opened • " + changes(stats).join(" • "));
+      break;
+    }
     case "begin":
     case "skip":
       s.journal.intro = false;
@@ -3332,22 +3480,39 @@ function run(str) {
       s.routeDrill = (s.routeDrill + 1) % 5;
       break;
     case "chest":
-      if (!s.chests.length)
+      if (!T.chestCount(s))
         return toast(
           s.chestStarted
             ? "Next in " + clock(1200 - s.chestTime)
             : "Let a drill break five rocks",
         );
+      tone(
+        450 + 100 * T.tier(s),
+        0.22,
+        0.02,
+        "triangle",
+        900 + 180 * T.tier(s),
+      );
       pop("chest");
       break;
-    case "take":
+    case "take": {
+      const extra = lootText(s, T.tier(s)),
+        b = G.chestRegion(s);
       if (!G.take(s, i)) return toast("Belt full • use a boost first");
       chime();
+      const msg =
+        (i < 0
+          ? "+" + (b ? 4 : 12) + " " + labels[raw(b)]
+          : rewards[i][0] + " in your belt") + (extra ? " • " + extra : "");
       if (i < 0) {
         close();
-        toast("Supplies collected");
-      } else pop("boosts");
+        toast(msg, 3000);
+      } else {
+        pop("boosts");
+        toast(msg, 3000);
+      }
       break;
+    }
     case "activate": {
       const msg = G.activate(s, i);
       if (msg) return toast(msg);
@@ -3411,7 +3576,8 @@ function run(str) {
   }
 }
 function parseSave(data) {
-  const v = W.migrate(L.migrate(J.migrate(JSON.parse(data)))),
+  const dataSave = W.migrate(L.migrate(J.migrate(JSON.parse(data))));
+  const v = T.migrate(dataSave, Math.min(Date.now(), dataSave.at)),
     base = G.fresh();
   if (
     !v ||
@@ -3433,7 +3599,8 @@ function parseSave(data) {
       );
     return typeof x === "boolean";
   }
-  if (!valid(v) || !L.valid(v.living) || !W.valid(v.world)) throw Error();
+  if (!valid(v) || !L.valid(v.living) || !W.valid(v.world) || !T.valid(v))
+    throw Error();
   for (let k of Object.keys(base))
     if (
       !(k in v) ||
@@ -3498,47 +3665,150 @@ function save() {
   }
   lastSave = time();
 }
+
+function snapshot() {
+  const stats = {};
+  for (const key of new Set([
+    "stone",
+    "copper",
+    "iron",
+    "bar",
+    "steel",
+    "gems",
+    "samples",
+    "fragments",
+    "bundles",
+    "notes",
+    "rubbings",
+    ...areas.map((_, i) => raw(i)),
+  ]))
+    stats[key] = s[key] || 0;
+  stats.pieces = s.treasure.pieces;
+  stats.bonusChests = T.bonusCount(s);
+  return stats;
+}
+function changes(before) {
+  const after = snapshot();
+  return Object.keys(before)
+    .filter((k) => after[k] > before[k])
+    .map(
+      (k) =>
+        "+" +
+        fmt(after[k] - before[k]) +
+        " " +
+        (labels[k] || (k === "bonusChests" ? "reward chests" : "map pieces")),
+    );
+}
+function awayReport(sec, span, r, old, stats, ranks, limit) {
+  const elapsed = (n) =>
+    Math.floor(n / 3600) + "h " + Math.floor((n / 60) % 60) + "m";
+  const t = s.treasure;
+  const loot = s.world.ranks
+    .map((n, i) =>
+      n > ranks[i] ? W.drops[i][0] + " • " + W.dropText(i, n - ranks[i]) : "",
+    )
+    .filter(Boolean);
+  const stock = changes(stats);
+  const next = [
+    T.waiting(s) &&
+      btn(
+        "huntTab:1",
+        "Investigate finds • " + T.waiting(s) + " waiting",
+        "wide mint",
+      ),
+    T.ready(s) &&
+      btn("huntTab:2", "Claim contracts • " + T.ready(s), "wide mint"),
+    (t.run || T.maps(s)) &&
+      btn(
+        t.run ? "delve" : "hunt",
+        t.run
+          ? "Resume cavern"
+          : "Explore • " + T.maps(s) + (T.maps(s) === 1 ? " map" : " maps"),
+        "wide mint",
+      ),
+    T.chestCount(s) &&
+      btn(
+        "chest",
+        "Open " +
+          T.chestNames[T.tier(s)] +
+          " chest • " +
+          T.chestCount(s) +
+          " saved",
+        "wide",
+      ),
+  ]
+    .filter(Boolean)
+    .join("");
+  return (
+    text(
+      line("Away " + elapsed(sec), elapsed(span) + " credited", "barrow gold") +
+        bar(span, limit) +
+        mini(
+          "Production and drops saved automatically." +
+            (sec > span + 1
+              ? " Offline limit reached." +
+                (s.world.ranks[W.TIME] === 8
+                  ? ""
+                  : " Find Tide clocks on river trips to extend it.")
+              : ""),
+        ),
+      "box",
+    ) +
+    (loot.length ? text(loot.join("<br>"), "payout") : "") +
+    (T.waiting(s)
+      ? text(
+          T.sources
+            .filter((_, i) => t.waiting[i])
+            .map((x) => x[1])
+            .join(" • "),
+          "green center copy",
+        )
+      : "") +
+    (next ? text(next, "returnLinks") : "") +
+    (stock.length
+      ? text("Supplies gained" + text(stock.join(" • "), "copy"), "box gold")
+      : "") +
+    (s.parked ? note("Drills parked • open gate " + s.depth) : "") +
+    text(
+      [
+        ["Depth", old + " → " + s.depth],
+        ["Blocks", fmt(r[0])],
+        ["Trips", r[1]],
+        ["Harvests", r[2]],
+        ["Fossils", r[3]],
+        ["New Drift Chests", r[4]],
+        ["Delivered", fmt(r[5]) + " L"],
+      ]
+        .map(([name, v]) => line(name, v, "barrow"))
+        .join(""),
+      "box",
+    )
+  );
+}
+
 function resume() {
   const sec = Math.max(0, (Date.now() - s.at) / 1000);
   if (sec >= 1) {
-    const oldRanks = [...s.world.ranks];
-    let old = s.depth,
-      credited = G.limit(s) * 60,
+    const oldRanks = [...s.world.ranks],
+      old = s.depth,
+      stats = snapshot(),
+      limit = G.limit(s) * 3600,
       r = G.offline(s, sec);
     if (sec >= 60) {
-      let minutes = Math.min(sec / 60, credited);
-      report =
-        s.world.ranks
-          .map((n, i) =>
-            n > oldRanks[i]
-              ? note(W.drops[i][0] + " • " + W.dropText(i, n - oldRanks[i]))
-              : "",
-          )
-          .join("") +
-        caption(
-          "Away " +
-            Math.floor(sec / 3600) +
-            "h " +
-            Math.floor((sec / 60) % 60) +
-            "m • " +
-            Math.floor(minutes) +
-            "m credited",
-        ) +
-        (s.parked ? note("Drills paused at gate " + s.depth) : "") +
-        [
-          ["Depth", old + " → " + s.depth],
-          ["Blocks", r[0]],
-          ["Trips", r[1]],
-          ["Harvests", r[2]],
-          ["Fossils", r[3]],
-          ["New chests", r[4]],
-          ["Delivered", r[5] + " L"],
-        ]
-          .map(([name, v]) => line(name, v, "line box"))
-          .join("");
-      if (!dialog.open) pop("away");
+      report = awayReport(
+        sec,
+        Math.min(sec, limit),
+        r,
+        old,
+        stats,
+        oldRanks,
+        limit,
+      );
+      if (!dialog.open || ["hunt", "cavern", "chest", "away"].includes(modal))
+        pop("away");
     }
   }
+  trackHunt();
   seenTown = G.town(s);
   lastDrop = s.world.newCount;
   save();
@@ -3586,6 +3856,14 @@ for (let ev of ["pointerup", "pointercancel"])
   document.addEventListener(ev, () => {
     clicking = false;
   });
+let prevPieces = 0,
+  prevFinds = 0,
+  prevMaps = 0;
+function trackHunt() {
+  prevPieces = s.treasure.pieces;
+  prevFinds = T.waiting(s);
+  prevMaps = T.maps(s);
+}
 let lastDrop = 0;
 let carry = 0,
   lastDraw = 0;
@@ -3598,10 +3876,15 @@ function frame(now) {
     resume();
     return;
   }
+  if (T.dayAt(Date.now()) > s.treasure.day) {
+    T.sync(s);
+    on();
+  }
   carry += dt;
   if (page === "Mine" && !dialog.open && held >= 0 && now >= nextPick)
     tap(held);
   while (carry >= 0.1) {
+    if (modal === "cavern" && dialog.open) T.tick(s, 0.1);
     const w = s.living,
       oldEvent = w.event,
       oldFind = w.pending,
@@ -3640,6 +3923,17 @@ function frame(now) {
     toast(towns[seenTown - 1] + " restored!");
     on();
   }
+  if (!dialog.open) {
+    if (T.waiting(s) > prevFinds) {
+      chime();
+      toast("Discovery! Open Maps → Finds", 2800);
+    } else if (T.maps(s) > prevMaps) {
+      chime();
+      toast("Map ready! Tap Maps to explore a cavern.", 3200);
+    } else if (s.treasure.pieces > prevPieces && noticeTime < now)
+      toast("Map piece found • " + (s.treasure.pieces % 5) + " / 5");
+  }
+  trackHunt();
   if (s.world.newCount > lastDrop) {
     const i = s.world.log[0];
     chime();

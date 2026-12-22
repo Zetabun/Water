@@ -1,3 +1,4 @@
+import * as T from "./treasure.js";
 import * as W from "./world.js";
 import * as L from "./living.js";
 import {
@@ -74,6 +75,7 @@ export function setActive(s, j) {
 export const bonus = (s) =>
   1 +
   (L.collection(s) ? 0.05 : 0) +
+  T.mastery(s) * 0.01 +
   W.effect(s, W.TRAY) / 100 +
   (W.weather(s) === 1 && s.living.event !== L.RAIN ? 0.05 : 0) +
   s.journal.flow * 0.005 +
@@ -296,6 +298,7 @@ export function fresh(seed = Date.now()) {
   migrate(s);
   L.migrate(s);
   W.migrate(s, false);
+  T.migrate(s);
   grid(s);
   return s;
 }
@@ -626,6 +629,7 @@ export function strike(s, i, manual = false, emit, damage = 0, cascade = 0) {
   }
   const stone = credits + (golden ? 5 : 0);
   s.total++;
+  T.search(s, 0);
   s.stone += stone;
   const previous = s.marks[id];
   s.marks[id] +=
@@ -642,6 +646,7 @@ export function strike(s, i, manual = false, emit, damage = 0, cascade = 0) {
     s.samples += 3;
   }
   if (k === 4) {
+    T.rare(s);
     if (s.total % 2 === 0) s.gems++;
     if (s.living.event === L.AWAKEN || random(s) < 0.12) s.fragments++;
   }
@@ -725,7 +730,7 @@ export function strike(s, i, manual = false, emit, damage = 0, cascade = 0) {
   });
   if (!manual && !damage && !s.chestStarted && ++s.drillBreaks >= 5) {
     s.chestStarted = true;
-    s.chests.push(b);
+    T.drift(s, b);
   }
   emit?.({
     i,
@@ -793,6 +798,7 @@ export function arrive(s) {
   s.boat = 0;
   s.buoys = 0;
   s.trips++;
+  T.search(s, 1);
   W.roll(s, W.TIME);
   const haul = s.living.event === L.CURRENT ? 2 : 1;
   s.notes += haul * routes[s.route][2] * (s.parts >= 3 ? 2 : 1);
@@ -828,6 +834,7 @@ export const cropDuration = (s) =>
   (s.fed ? 300 : 600) / (s.lab[3] ? 1.2 : 1) / (s.lab[3] >= 2 ? 1.1 : 1);
 export function harvest(s) {
   s.harvest++;
+  T.search(s, 2);
   s.plantTime = 0;
   s.fed = false;
   const net = irrigated(s);
@@ -857,6 +864,7 @@ export function finishSlab(s, bonus = false) {
   }
   if (s.bones[i] === 63) s.exhibits[i] = 1;
   s.digs++;
+  T.search(s, 3);
   s.rubbings += bonus ? 2 : 1;
   s.digTime = 0;
   s.actions = 0;
@@ -911,14 +919,15 @@ export function chestOptions(s) {
       : mine[(s.opened + 1) % mine.length],
   ];
 }
+export const chestRegion = (s) => (T.bonusCount(s) ? s.region : s.chests[0]);
 export function take(s, id) {
-  if (!s.chests.length || !chestOptions(s).includes(id)) return false;
+  if (!T.chestCount(s) || !chestOptions(s).includes(id)) return false;
   if (id === -1) {
-    const b = s.chests[0];
+    const b = chestRegion(s);
     s[raw(b)] += b ? 4 : 12;
   } else if (s.belt.length < 3) s.belt.push(id);
   else return false;
-  s.chests.shift();
+  T.openBonus(s);
   s.opened++;
   if (s.opened % 10 === 0) s.gems += 3;
   return true;
@@ -976,6 +985,13 @@ export function step(s, dt, emit, away = false, avoid = -1, onBoard = true) {
 function simulate(s, dt, emit, away, avoid) {
   let t = town(s);
   W.advance(s, dt, away);
+  if (t >= 2) {
+    s.treasure.minute += dt;
+    while (s.treasure.minute >= 60) {
+      s.treasure.minute -= 60;
+      T.search(s, 5);
+    }
+  }
   const j = s.journal;
   j.streak = Math.max(0, j.streak - dt);
   if (!j.streak) j.combo = 0;
@@ -984,7 +1000,7 @@ function simulate(s, dt, emit, away, avoid) {
     s.chestTime += dt;
     if (s.chestTime >= 1200) {
       s.chestTime -= 1200;
-      s.chests.push(s.region);
+      T.drift(s, s.region);
     }
   }
   if (t >= 1 && s.sailing) {
@@ -1034,6 +1050,7 @@ function simulate(s, dt, emit, away, avoid) {
       q.n--;
       s[q.metal]++;
       s.journal.bars++;
+      T.search(s, 4);
       W.roll(s, W.FORGE);
       if (s.extra[4]) s.extra[4]--;
     }
@@ -1099,7 +1116,7 @@ function simulate(s, dt, emit, away, avoid) {
     }
   }
 }
-export function offline(s, seconds) {
+export function offline(s, seconds, now = Date.now()) {
   const span = Math.min(limit(s) * 3600, Math.floor(seconds));
   if (!(span > 0)) return;
   const before = [s.total, s.trips, s.harvest, s.digs, s.chests.length, s.sent];
@@ -1112,7 +1129,14 @@ export function offline(s, seconds) {
   const w = s.living;
   s.living = { ...w, event: -1, site: -1, marks: [], pending: 0 };
   try {
-    for (let j = 0; j < span; j++) simulate(s, 1, null, true, -1);
+    // Credit only the first capped interval. Settle completed jobs at each UTC boundary.
+    const start = now - Math.floor(seconds) * 1000;
+    for (let j = 0; j < span; j++) {
+      if (T.dayAt(start + j * 1000) > s.treasure.day)
+        T.sync(s, start + j * 1000);
+      simulate(s, 1, null, true, -1);
+    }
+    T.sync(s, now);
   } finally {
     s.living = w;
   }

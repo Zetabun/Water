@@ -2,6 +2,31 @@
 
 Mine the rock face, catch water in the shaft and bring a valley back to life. Aquifer is a portrait browser game. Open the play link on a phone or use a mouse on desktop.
 
+## Update 0.6 — Treasures of the Deep
+
+Tap **Maps** between Buffs and Gear. A star means a discovery or contract is ready. Your first map comes with the first Drift Chest, after five drill breaks. Returning players who already reached that milestone or opened gate 10 get the same free map. Maps, pieces, discoveries, queued rewards and the current cavern survive a Great Flood.
+
+**Maps.** Each additional map costs five pieces. Collect them from Finds, Daily, Iron or better chests and rare mineral tiles (1 in 35, up to five pieces from tiles per UTC day). Choose one of two routes. A new pair appears after each attempt, favouring caverns with fewer clears. Your mine keeps working. Closing a cavern pauses it, including the Golden Grotto timer. You can spend 10% of tank capacity once per attempt for two moves or ten extra seconds.
+
+| Cavern | Objective | Extra loot |
+|---|---|---|
+| Crystal Hollow | Clear 18 crystals in connected groups | 2 research samples |
+| Sunken Treasury | Drain the rows and recover three chests | 12 boat notes and any optional gems collected |
+| Volcanic Chamber | Cool eight vents with cross-shaped splashes | 4 copper bars |
+| Ancient Vault | Remember and match five pairs | 2 relic fragments |
+| Golden Grotto | Strike the moving gold vein 24 times in 60 seconds | 5 gems |
+| Abyssal Spring | Rotate the pipes to connect both arrows | 3 project bundles |
+
+Every clear earns a chest. The optional star objective upgrades it by one tier. The first clear of each distinct cavern permanently adds 1% to water from rocks, up to 6%. Failed attempts return one map piece.
+
+**Finds.** The mine, boat, gardens, fossil workshop, forge and restored Meadow can each hold one discovery indefinitely. Each gives a piece and a choice of salvage. For shipwrecks, take notes or use three dives to locate a strongbox. Numbers count horizontal and vertical steps to the target. A hit earns a Golden chest and a miss still earns Iron.
+
+**Daily.** Each of three contracts grants a map piece. One unfinished job can be rerolled daily. Complete all three for a Golden chest. Completed jobs auto-pay at midnight UTC. Weekly milestones at 3, 6, 10, 15 and 18 contracts award Iron, Golden and Crystal chests, a full map and a Legendary chest respectively. Weeks reset Monday at midnight UTC. No consecutive logins are required.
+
+**Loot.** Drift Chests refill every 20 minutes up to six. Base odds are 60% Wooden, 25% Iron, 10% Golden, 4% Crystal and 1% Legendary. A Golden chest or better is guaranteed within ten Drift Chests and Legendary within 80. Reward chests open first and use separate storage. Take one supply or boost choice along with every listed tier bonus. Quick opening chooses supplies for up to 100 chests at once.
+
+**Welcome back.** Offline production, drops and contract work use the same capped window. Rewards are saved automatically. The return screen shows credited time, supplies gained, permanent upgrades and shortcuts to outstanding finds, contracts, caverns and chests.
+
 ## Update 0.5 — Living valley
 
 Open **Surface** to see the dry basin fill, from the first spring to the Delta. Restored districts and completed projects change the scenery. Tap the weather to see the forecast. A full day takes 12 minutes. Weather changes every three minutes and affects production even when another screen is open.
@@ -66,13 +91,14 @@ Break touching wet seams or matching ore by hand to chain up to five tiles. Keep
 
 Progress is stored in this browser on this device. Use **Settings → Export save** before clearing browser data or moving devices. Importing replaces the current save. Avoid playing in multiple tabs at once.
 
-New games start with 8 hours of offline production. The base rises to 20 hours at River Town and 40 with the Harbour. Tide clocks add up to 8 hours, for a maximum of 48. Existing saves receive four clock ranks, or eight with the Harbour, preserving their prior limit. Clocks earned during an absence apply to the next one. Drills park after 20 minutes at a funded gate. Other unlocked jobs keep running up to the offline limit. A maximum of six unopened chests can accumulate. Timed chest boosts pause while away unless enabled in Settings. Wildlife bonuses and event timers always pause.
+New games start with 8 hours of offline production. The base rises to 20 hours at River Town and 40 with the Harbour. Tide clocks add up to 8 hours, for a maximum of 48. Existing saves receive four clock ranks, or eight with the Harbour, preserving their prior limit. Clocks earned during an absence apply to the next one. Drills park after 20 minutes at a funded gate. Other unlocked jobs keep running up to the offline limit. A maximum of six unopened Drift Chests can accumulate. Timed chest boosts pause while away unless enabled in Settings. Wildlife bonuses and event timers always pause.
 
 ## Development
 
 Serve the repository root over HTTP, for example with `python -m http.server 8000`, and open `http://localhost:8000/`. No build or package installation is required. Run `node --test` with Node 22 or later for simulation tests.
 
 - `data.js` defines the economy, unlocks and catalogues.
+- `treasure.js` handles maps, cavern puzzles, chest tiers, discoveries and UTC contracts. `treasure-ui.js` draws the pixel art and menus for them.
 - `game.js` runs the simulation for live play and offline returns.
 - `art.js` draws the mine, particles, water, garden and fossil boards. The artwork in `art/` supplies scenery and sprites.
 - `world.js` tracks climate, sightings and permanent gear. `valley.js` draws the animated surface and handles wildlife hit testing.
