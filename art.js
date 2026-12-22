@@ -1,0 +1,538 @@
+import { drills, threshold, wet, irrigated, skeleton } from "./game.js";
+import { fmt, minerals } from "./data.js";
+const sheets = {};
+export function atlas(name) {
+  if (!sheets[name]) {
+    let im = new Image();
+    im.src = "art/" + name + ".png";
+    sheets[name] = im;
+  }
+  return sheets[name];
+}
+const pixel = atlas("Pixel");
+const sprites = {
+  Pixel: {
+    stone: [32, 9, 60],
+    copper: [246, 6, 66],
+    steel: [428, 8, 68],
+    gems: [612, 7, 62],
+    settings: [810, 5, 65],
+    pick: [53, 1607, 88],
+    mine: [53, 1607, 88],
+    forge: [226, 1609, 88],
+    surface: [407, 1608, 87],
+    lab: [581, 1608, 88],
+    relics: [752, 1606, 89],
+    tray: [9, 1166, 145],
+    pump: [11, 1315, 143],
+    valve: [14, 1459, 134],
+    shell: [493, 952, 66],
+    water: [14, 960, 64],
+    drill: [9, 460, 76],
+    gear: [810, 5, 65],
+  },
+  Forge: {
+    bar: [27, 1205, 119],
+    ingot: [21, 1348, 130, 110],
+    hammer: [663, 373, 75, 124],
+  },
+  Lab: {
+    samples: [29, 638, 76, 84],
+    spring: [263, 917, 148],
+    rock: [61, 936, 127, 111],
+    lens: [53, 946, 129, 101],
+    power: [716, 942, 112],
+  },
+  Relics: {
+    fragments: [499, 743, 78],
+    split: [204, 962, 139],
+    float: [33, 960, 133],
+    crown: [378, 963, 134],
+    question: [538, 952, 156],
+  },
+  Surface: {
+    fish: [23, 1310, 117],
+    pier: [20, 1429, 125],
+    tree: [679, 1034, 66],
+  },
+  Minerals: {
+    soft: [193, 762, 152],
+    aqua: [380, 768, 126, 134],
+    gem: [550, 764, 143],
+    book: [10, 266, 864, 442],
+  },
+  Prestige: { pearls: [534, 968, 60] },
+  River: {
+    sail: [363, 597, 154],
+    notes: [32, 1043, 75],
+    crate: [27, 1393, 109, 92],
+    wave: [17, 1229, 121],
+  },
+  Gardens: {
+    leaf: [332, 1280, 111, 117],
+    flower: [89, 1285, 133, 113],
+    lily: [600, 1284, 138, 116],
+  },
+  Fossils: {
+    bone: [60, 255, 100],
+    brush: [357, 1349, 142, 97],
+    chisel: [637, 1352, 133, 94],
+  },
+  DriftChest: {
+    chest: [551, 956, 88, 62],
+    iron: [50, 1148, 112],
+    rush: [32, 1288, 152],
+    wind: [30, 1424, 157],
+  },
+};
+let list = {};
+for (let [name, set] of Object.entries(sprites))
+  for (let [id, coords] of Object.entries(set)) list[id] = [name, ...coords];
+list.rain = list.water;
+export function crop(name, x, y, w, h = w, style = "") {
+  return `<span aria-hidden="true" class="sprite" style="aspect-ratio:${w}/${h};background-image:url(art/${name}.png);background-size:${88700 / w}% ${177400 / h}%;background-position:${(100 * x) / (887 - w || 1)}% ${(100 * y) / (1774 - h || 1)}%;${style}"></span>`;
+}
+export const icon = (id, style = "") => {
+  let [name, x, y, w, h] = list[id] || list.aqua;
+  return crop(name, x, y, w, h || w, style);
+};
+export const picture = (name, y, h, inside = "", style = "") =>
+  `<div class="picture" style="background-image:url(art/${name}.png);aspect-ratio:887/${h};background-position:0 ${(100 * y) / (1774 - h)}%;${style}">${inside}</div>`;
+const snap = Math.round;
+function rect(c, x, y, w, h, color) {
+  c.fillStyle = color;
+  c.fillRect(snap(x), snap(y), snap(w), snap(h));
+}
+function sprite(c, im, sx, sy, sw, sh, x, y, w, h) {
+  if (im.complete && im.naturalWidth)
+    c.drawImage(im, sx, sy, sw, sh, snap(x), snap(y), w, h);
+}
+function path(c, coords, color, width = 1) {
+  c.beginPath();
+  coords.forEach(([x, y], j) =>
+    j ? c.lineTo(snap(x), snap(y)) : c.moveTo(snap(x), snap(y)),
+  );
+  c.strokeStyle = color;
+  c.lineWidth = width;
+  c.stroke();
+}
+function label(c, txt, x, y, color, size = 9) {
+  c.font = size + "px Pixel,monospace";
+  c.textAlign = "center";
+  x = Math.max(22, Math.min(202, x));
+  c.lineWidth = 2;
+  c.strokeStyle = "#171129";
+  c.strokeText(txt, x, y);
+  c.fillStyle = color;
+  c.fillText(txt, x, y);
+}
+const ink = "#170f28",
+  aqua = "#63f7d4",
+  yellow = "#ffdf54";
+const pos = (i) => [24 + (i % 8) * 22, 31 + Math.floor(i / 8) * 22];
+export function mineScreen(canvas) {
+  const c = canvas.getContext("2d", { alpha: false });
+  c.scale(2, 2);
+  c.imageSmoothingEnabled = false;
+  let beads = [],
+    fx = [],
+    nums = [],
+    marks = {},
+    last = 0,
+    waterY = 180,
+    selected = -1,
+    arm = [65, 65, 100, 100],
+    offset = Date.now();
+  const wave = new Float32Array(57),
+    vel = new Float32Array(57);
+  function impact(e, s) {
+    const [left, top] = pos(e.i),
+      x = left + 10,
+      y = top + 9;
+    let time = performance.now();
+    marks[e.i] = [time, e.broken];
+    if (s.motion) {
+      for (let k = 0; k < (e.broken ? 6 : 2); k++)
+        fx.push({
+          x,
+          y,
+          vx: Math.random() * 48 - 24,
+          vy: -Math.random() * 40,
+          t: time,
+          col: e.crit ? yellow : e.kind === 2 ? "#fe9450" : "#8a98c1",
+        });
+      if (e.litres > 0 || e.sub)
+        for (
+          let k = 0;
+          k < (e.sub ? 4 : Math.min(11, Math.ceil(e.litres) + 1));
+          k++
+        ) {
+          beads.push({
+            x,
+            y,
+            b: e.sub,
+            v: 0,
+            dx: Math.random() * 18 - 9,
+            t: time + k * 32,
+          });
+        }
+      beads = beads.slice(-30);
+      fx = fx.slice(-24);
+    }
+    if (e.broken || e.manual)
+      nums.push({
+        x,
+        y: y - 5,
+        t: time,
+        str: e.broken
+          ? e.ore
+            ? "+" + e.ore + " ore"
+            : e.litres
+              ? "+" + fmt(e.litres) + " L"
+              : s.lab[1]
+                ? minerals[s.region * 5 + e.kind]
+                : "+1"
+          : (e.crit ? "Crit " : "") + e.hit,
+        color: e.crit ? yellow : e.litres ? aqua : "#fff5d9",
+      });
+    nums = nums.slice(-3);
+  }
+  function draw(s, time, open) {
+    let dt = Math.min(0.04, (time - last) / 1000);
+    last = time;
+    const anim = s.motion ? time / 1000 : 0;
+    rect(c, 0, 0, 224, 190, ink);
+    sprite(c, pixel, 0, 185, 887, 122, 0, 0, 224, 31);
+    for (let x of [21, 199])
+      rect(
+        c,
+        x,
+        19,
+        3,
+        3,
+        Math.floor(anim * 3) % 3 === 1 ? "#ffbb3e" : "#fff9ac",
+      );
+    for (let x of [5, 207]) {
+      for (let y = 32; y < 160; y += 15)
+        sprite(c, pixel, 10, 339, 40, 59, x - 3, y, 11, 15);
+      rect(c, x - 3, 31, 11, 3, "#6377a1");
+      rect(c, x - 3, 160, 11, 3, "#6377a1");
+    }
+    s.tiles.forEach((t, i) => {
+      let [x, y] = pos(i),
+        k = t.kind;
+      const stamp = marks[i],
+        age = stamp ? time - stamp[0] : 1e4;
+      if (age < 95 && s.motion) {
+        if (stamp[1]) return;
+        y++;
+      }
+      const src = [
+        [94, 309],
+        [360, 311],
+        [271, 310],
+        [533, 310],
+        [625, 494],
+      ][k];
+      if (k === 2 && (s.region === 3 || s.region === 4))
+        src.splice(0, 2, 537, 311);
+      if (t.water && k < 2) src.splice(0, 2, 358, 400);
+      if (k === 3) src.splice(0, 2, 535, 311);
+      rect(c, x, y, 20, 20, "#444b72");
+      sprite(c, pixel, ...src, 80, 80, x, y, 20, 20);
+      if (s.region > 0)
+        rect(
+          c,
+          x,
+          y,
+          20,
+          20,
+          [
+            "",
+            "#d5b99724",
+            "#ff9b4420",
+            "#056fb320",
+            "#41268837",
+            "#c455ed2e",
+            "#26a17b45",
+            "#69cff347",
+            "#df552337",
+          ][s.region] || "#2edeb533",
+        );
+      if (k === 1 && !t.water) {
+        rect(c, x + 4, y + 7, 8, 1, "#7a84a4");
+        rect(c, x + 7, y + 10, 9, 1, "#7a84a4");
+      }
+      if (k === 3 && s.region === 3) rect(c, x + 4, y + 5, 11, 10, "#2fe2fbcc");
+      if (k === 4) {
+        rect(c, x + 3, y + 3, 5, 1, yellow);
+        rect(c, x + 5, y + 1, 1, 5, yellow);
+      }
+      if (t.water && k >= 2)
+        path(
+          c,
+          [
+            [x + 2, y],
+            [x + 4, y + 5],
+            [x + 2, y + 9],
+            [x + 4, y + 14],
+            [x, y + 18],
+          ],
+          aqua,
+          1.5,
+        );
+      if (t.hp < t.max) {
+        path(
+          c,
+          [
+            [x + 7, y],
+            [x + 12, y + 6],
+            [x + 9, y + 10],
+            [x + 13, y + 15],
+            [x + 12, y + 20],
+          ],
+          ink,
+          1.6,
+        );
+        if (t.hp < t.max * 0.6)
+          path(
+            c,
+            [
+              [x + 9, y + 10],
+              [x + 4, y + 11],
+              [x, y + 8],
+            ],
+            ink,
+            1.4,
+          );
+        rect(c, x + 1, y + 17, 18, 2, ink);
+        rect(c, x + 1, y + 17, Math.max(1, (18 * t.hp) / t.max), 2, "#ffdb86");
+      }
+      if (
+        i === selected ||
+        s.pin === s.region * 5 + k ||
+        (s.u.prospect && k === 2) ||
+        (!s.total && i === 19) ||
+        (s.charts >= 6 && s.total % 40 < 4 && t.water >= 6)
+      ) {
+        c.strokeStyle = i === selected ? "white" : yellow;
+        c.lineWidth = 1;
+        c.strokeRect(x + 0.5, y + 0.5, 19, 19);
+      }
+    });
+    for (let j = 0; j < Math.max(2, drills(s)); j++) {
+      const active = j < drills(s),
+        right = j % 2;
+      let i = s.targets[j] ?? -1,
+        [tx, ty] = i >= 0 ? pos(i) : pos(right ? 15 : 8);
+      let target = i >= 0 ? ty + 10 : 80;
+      arm[j] +=
+        Math.sign(target - arm[j]) *
+        Math.min(Math.abs(target - arm[j]), dt * 540);
+      const y = arm[j];
+      c.save();
+      if (right) {
+        c.translate(224, 0);
+        c.scale(-1, 1);
+      }
+      if (!active) c.globalAlpha = 0.72;
+      sprite(c, pixel, 12, 462, 100, 75, 2, y - 10, 25, 19);
+      if (active && i >= 0) {
+        let end = right ? 224 - tx - 20 : tx;
+        if (Math.abs(target - y) < 4) {
+          rect(c, 18, y - 1, end - 17, 3, "#1714269c");
+          rect(c, 18, y, end - 17, 1, "#8897b5");
+          let tip = end + Math.round(Math.sin(anim * 30));
+          sprite(c, pixel, 67, 486, 45, 34, tip - 4, y - 4, 11, 8);
+          if (Math.sin(anim * 13) > 0)
+            rect(c, tip + 6, y - 4, 1.5, 1.5, yellow);
+        }
+      }
+      c.restore();
+    }
+    if (selected >= 0) {
+      const [x, y] = pos(selected),
+        t = s.tiles[selected];
+      const ly = y < 65 ? y + 42 : y - 14,
+        lx = Math.min(180, Math.max(44, x + 10));
+      rect(c, lx - 40, ly - 9, 80, 13, "#150e27ed");
+      label(c, fmt(t.hp) + " / " + fmt(t.max) + " HP", lx, ly, "#fff3d4", 8);
+    }
+    const fill = s.water / s.cap;
+    let goal =
+      fill < 0.5
+        ? 182 - fill * 38
+        : fill < threshold(s)
+          ? 140 - (fill - 0.5) * 48
+          : 118 - (fill - threshold(s)) * 20;
+    waterY += s.motion ? (goal - waterY) * Math.min(1, dt * 7) : goal - waterY;
+    for (let i = 1; i < 56; i++)
+      vel[i] +=
+        (wave[i - 1] + wave[i + 1] - 2 * wave[i]) * 0.27 - wave[i] * 0.045;
+    for (let i = 0; i <= 56; i++) {
+      wave[i] = (wave[i] + vel[i]) * 0.94;
+      vel[i] *= 0.94;
+    }
+    for (let x = 0; x < 224; x += 2) {
+      const base = snap(
+        waterY +
+          wave[x >> 2] +
+          Math.sin(x * 0.28 + anim * 4) * 0.85 +
+          Math.sin(x * 0.15 - anim * 2) * 0.7,
+      );
+      rect(c, x, base, 2, 190 - base, "#0079b5a3");
+      if (base < 164) rect(c, x, base, 2, 164 - base, "#137eac4a");
+      rect(c, x, base, 2, 1.65, aqua);
+      if ((x + Math.floor(anim * 6)) % 13 < 2)
+        rect(c, x, base + 2, 3, 1, "#39b4ef");
+    }
+    for (let i = 0; i < 14; i++) {
+      let x = (i * 77 + anim * 5) % 228,
+        y = 165 + ((i * 7) % 24);
+      if (y > waterY + 2) rect(c, x, y, 6 + (i % 9), 1, "#53cbf5");
+    }
+    for (let i = 0; i < 16; i++) {
+      const [x, y] = pos(i + 32);
+      if (wet(s, i + 32) && !s.shells[i] && i % 3 === 1) {
+        let dy = (i + anim * 4) % 11;
+        c.strokeStyle = "#9effff";
+        c.lineWidth = 1;
+        c.strokeRect(x + 9.5, y + 14.5 - Math.floor(dy), 2, 2);
+      }
+      if (s.shells[i]) {
+        sprite(c, pixel, 185, 782, 68, 62, x + 2, y + 2, 16, 15);
+        if (s.shells[i] > 1) label(c, "2", x + 16, y + 18, yellow, 7);
+      } else if (s.soak[i] && (s.u.sluice || s.exhibits[1]))
+        rect(c, x + 2, y + 18, (16 * s.soak[i]) / (6 - s.u.jets), 1, aqua);
+    }
+    beads = beads.filter((d) => {
+      if (time < d.t) return true;
+      d.x += d.dx * dt;
+      if (d.b) {
+        d.y -= 38 * dt;
+        c.strokeStyle = "#bdffff";
+        c.strokeRect(d.x, d.y, 2, 2);
+      } else {
+        d.v += 350 * dt;
+        d.y += d.v * dt;
+        rect(c, d.x, d.y, 2, 3, aqua);
+        rect(c, d.x, d.y - 1, 1, 1, "#cbffff");
+      }
+      if ((d.b ? d.y <= waterY : d.y >= waterY) || time - d.t > 1300) {
+        vel[Math.max(1, Math.min(55, Math.floor(d.x / 4)))] += d.b
+          ? -0.24
+          : 0.56;
+        return false;
+      }
+      return true;
+    });
+    fx = fx.filter((o) => {
+      let a = (time - o.t) / 1000;
+      rect(c, o.x + a * o.vx, o.y + a * o.vy + 100 * a * a, 2, 2, o.col);
+      return a < 0.38;
+    });
+    nums = nums.filter((o) => {
+      let a = time - o.t;
+      label(c, o.str, o.x, o.y - (s.motion ? a * 0.02 : 0), o.color);
+      return a < 600;
+    });
+    if (open) {
+      const im = atlas("DriftChest");
+      if (im.naturalWidth) {
+        c.save();
+        c.beginPath();
+        for (const [x, y, w, h] of [
+          [89, 121, 45, 17],
+          [92, 138, 40, 6],
+          [90, 144, 42, 21],
+        ])
+          c.rect(x, y, w, h);
+        c.clip();
+        sprite(c, im, 336, 570, 214, 301, 85, 99, 54, 76);
+        c.restore();
+      }
+    }
+  }
+  return { impact, draw, select: (i) => (selected = i) };
+}
+
+export function activityArt(canvas, s, page, cell) {
+  const c = canvas.getContext("2d"),
+    im = atlas(page);
+  if (!im.complete || !im.naturalWidth) return;
+  c.imageSmoothingEnabled = false;
+  const garden = page === "Gardens",
+    start = garden ? 173 : 377;
+  sprite(c, im, 0, start, 887, canvas.height, 0, 0, 887, canvas.height);
+  if (garden) {
+    let net = irrigated(s);
+    const seeds = [
+      [464, 295, 119, 132],
+      [607, 452, 132, 125],
+      [722, 278, 84, 100],
+      [600, 1255, 180, 172],
+    ];
+    s.channels.forEach((mask, i) => {
+      const x = 135 + 155 * (i % 4),
+        y = 107 + 155 * Math.floor(i / 4);
+      sprite(c, im, 451, 284, 142, 142, x, y, 147, 147);
+      rect(c, x + 1, y + 1, 145, 145, "#4b2927");
+      for (let t = 0; t < 4; t++)
+        rect(
+          c,
+          x + 13 + ((i * 11 + t * 32) % 117),
+          y + 10 + ((t * 37 + i * 23) % 123),
+          8,
+          8,
+          "#673631",
+        );
+      if (mask === -1) {
+        let id = s.plants[i === 2 ? 0 : 1],
+          src = seeds[id] || seeds[3];
+        sprite(c, im, ...src, x + 11, y + 7, 124, 130);
+        if (net.has(i)) rect(c, x + 35, y + 135, 80, 6, aqua);
+      } else if (mask === 0)
+        sprite(c, im, 154, 637, 117, 109, x + 18, y + 20, 111, 105);
+      else {
+        const color = net.has(i) ? "#23d6ff" : "#bda894";
+        rect(c, x + 52, y + 52, 44, 44, color);
+        if (mask & 1) rect(c, x + 52, y - 5, 44, 65, color);
+        if (mask & 2) rect(c, x + 88, y + 52, 66, 44, color);
+        if (mask & 4) rect(c, x + 52, y + 90, 44, 65, color);
+        if (mask & 8) rect(c, x - 5, y + 52, 65, 44, color);
+        if (net.has(i)) rect(c, x + 58, y + 63, 28, 7, "#c1ffff");
+      }
+      if (i === cell) {
+        c.lineWidth = 9;
+        c.strokeStyle = yellow;
+        c.strokeRect(x, y, 147, 147);
+      }
+    });
+  } else {
+    for (let i = 0; i < 36; i++) {
+      const x = 82 + (i % 6) * 121,
+        y = 32 + Math.floor(i / 6) * 108;
+      if (!s.cleared.includes(i)) {
+        sprite(c, im, 206, 412, 118, 102, x, y, 119, 107);
+        if (skeleton.includes(i) && (i + s.digs) % 3 === 0)
+          path(
+            c,
+            [
+              [x + 47, y],
+              [x + 60, y + 29],
+              [x + 39, y + 42],
+              [x + 48, y + 72],
+            ],
+            yellow,
+            7,
+          );
+      } else if (!skeleton.includes(i))
+        rect(c, x + 3, y + 2, 113, 102, "#693629");
+      if (i === cell) {
+        c.lineWidth = 8;
+        c.strokeStyle = yellow;
+        c.strokeRect(x + 2, y + 2, 114, 101);
+      }
+    }
+  }
+}

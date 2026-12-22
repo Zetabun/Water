@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#160e26" />
+    <meta
+      name="description"
+      content="Mine wet seams, grow a living valley and send your little paddleboat exploring in Aquifer, a pixel-art idle game."
+    />
+    <title>Aquifer • Water Miner</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      as="font"
+      href="art/type.woff2"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="preload" as="image" href="art/Pixel.png" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main id="app">
+      <header id="hud"></header>
+      <section id="view">
+        <div id="play">
+          <div id="title"></div>
+          <div id="stage">
+            <canvas
+              width="448"
+              height="380"
+              id="mine"
+              tabindex="0"
+              aria-label="Mine rock tiles. Hold to mine. Arrow keys and space also work."
+            ></canvas>
+            <div id="over"></div>
+          </div>
+          <div id="meter"></div>
+        </div>
+        <div id="panel"></div>
+      </section>
+      <nav aria-label="Game areas"></nav>
+      <div id="toast" role="status"></div>
+      <dialog id="dialog"><div id="sheet"></div></dialog>
+    </main>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
