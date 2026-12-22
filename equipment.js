@@ -261,13 +261,22 @@ export function bonus(s, j) {
         setBonus(suited(s, f)) + Number(collected(s, f) === 8);
     cache.set(e, out);
   }
-  return cache.get(e)[j];
+  return (
+    cache.get(e)[j] +
+    (s.deep?.stars[kit(s)[j]] || 0) * 2 +
+    (s.deep?.stars[kit(s)[j]] === 5 && j !== 1 ? 5 : 0)
+  );
 }
 export function grant(s, i, from) {
   const e = s.gear,
     first = !e.counts[i];
   if (first) e.traits[i] = roll(e, 4);
-  const recycled = from < 8 && !first && tier(i) <= e.auto;
+  const wished = s.deep?.wish === i;
+  if (wished) {
+    s.deep.wish = -1;
+    s.deep.wishCount = 0;
+  }
+  const recycled = !wished && from < 8 && !first && tier(i) <= e.auto;
   if (recycled) e.scrap += scrapValue(i);
   else e.counts[i]++;
   e.total++;
@@ -284,6 +293,8 @@ export function drop(s, from, grade = 0) {
   if (from === 0) {
     if (roll(e, 100) >= chance(s, grade)) return -1;
   } else if (roll(e, odds[from])) return -1;
+  if (s.deep?.wish >= 0 && ++s.deep.wishCount >= 100)
+    grant(s, s.deep.wish, from);
   const r = roll(e, 1000);
   let k =
     r < 530 ? 0 : r < 800 ? 1 : r < 940 ? 2 : r < 988 ? 3 : r < 999 ? 4 : 6;

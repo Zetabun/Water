@@ -28,7 +28,7 @@
       type="font/woff2"
       crossorigin
     />
-    <link rel="stylesheet" href="style.css?v=0.9.0" />
+    <link rel="stylesheet" href="style.css?v=0.10.0" />
   </head>
   <body>
     <main id="app">
@@ -37,25 +37,29 @@
       <section id="view">
         <div id="play">
           <div id="title"></div>
-          <div id="stage">
-            <canvas
-              width="448"
-              height="380"
-              id="mine"
-              draggable="false"
-              tabindex="0"
-              aria-label="Mine rock tiles. Hold to mine. Arrow keys and space also work."
-            ></canvas>
-            <div id="over"></div>
+          <div id="mineRow">
+            <aside id="buffRail" aria-label="Active buffs"></aside>
+            <div id="stage">
+              <canvas
+                width="448"
+                height="380"
+                id="mine"
+                draggable="false"
+                tabindex="0"
+                aria-label="Mine rock tiles. Hold to mine. Arrow keys and space also work."
+              ></canvas>
+              <div id="over"></div>
+            </div>
           </div>
           <div id="meter"></div>
         </div>
+        <button id="drawer" data-act="drawer">Expand upgrades</button>
         <div id="panel"></div>
       </section>
       <nav aria-label="Game areas"></nav>
       <div id="toast" role="status"></div>
       <dialog id="dialog"><div id="sheet"></div></dialog>
     </main>
-    <script type="module" src="app.js?v=0.9.0"></script>
+    <script type="module" src="app.js?v=0.10.0"></script>
   </body>
 </html>

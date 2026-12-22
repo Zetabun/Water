@@ -1,7 +1,7 @@
-import * as S from "./sanctuary.js?v=0.9.0";
+import * as S from "./sanctuary.js?v=0.10.0";
 import * as W from "./world.js";
-import { portrait } from "./valley.js?v=0.9.0";
-import { towns, labels, clock, fmt } from "./data.js?v=0.9.0";
+import { portrait } from "./valley.js?v=0.10.0";
+import { towns, labels, clock, fmt } from "./data.js?v=0.10.0";
 
 export function sanctuaryUI({
   line,

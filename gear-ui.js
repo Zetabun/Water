@@ -1,5 +1,5 @@
-import * as E from "./equipment.js?v=0.9.0";
-import { fmt, labels } from "./data.js?v=0.9.0";
+import * as E from "./equipment.js?v=0.10.0";
+import { fmt, labels } from "./data.js?v=0.10.0";
 
 // Each silhouette uses a common metal, shadow, wood and rarity palette.
 const motifs = [
@@ -263,7 +263,10 @@ export function equipmentUI({
     });
     const header =
       text(
-        sprite(i) +
+        text(
+          sprite(i) + (s.deep.stars[i] ? mini("★" + s.deep.stars[i]) : ""),
+          s.deep.stars[i] ? "starItem" : "",
+        ) +
           text(
             grade(i) +
               " " +
@@ -283,6 +286,31 @@ export function equipmentUI({
       ) +
       text(
         text(describe(s, i), "green") +
+          (s.deep.stars[i]
+            ? mini(
+                "Awakened • +" +
+                  (2 * s.deep.stars[i] +
+                    (s.deep.stars[i] === 5 && j !== 1 ? 5 : 0)) +
+                  "% slot stat",
+              )
+            : "") +
+          btn(
+            "wish:" + i,
+            s.deep.wish === i
+              ? "★ Wished • " + s.deep.wishCount + "/100"
+              : "☆ Wish for this design",
+            "wide ghost",
+          ) +
+          mini(
+            "Guaranteed within 100 random gear drops. One target at a time.",
+          ) +
+          (s.record >= 150 && count
+            ? btn(
+                "awaken:" + i,
+                "Awaken • " + s.deep.stars[i] + "/5",
+                "wide mint",
+              )
+            : "") +
           (count
             ? mini("Trait • " + trait(s, i))
             : mini("Craft to reveal the +1% trait.")) +
@@ -319,6 +347,8 @@ export function equipmentUI({
         (!u.known
           ? btn("inspect:" + u.prev, "View " + E.name(u.prev), "wide ghost")
           : "") +
+        btn("go:Gardens", "Harvest for scrap ›", "wide ghost") +
+        btn("atlas", "Mineral rewards for gems ›", "wide ghost") +
         btn(
           "make:" + i,
           "Craft • " + u.scrap + " scrap + " + u.gems + " gems",

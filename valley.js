@@ -1,5 +1,5 @@
 import { temple } from "./flood-art.js";
-import * as S from "./sanctuary.js?v=0.9.0";
+import * as S from "./sanctuary.js?v=0.10.0";
 import * as W from "./world.js";
 
 // Each sprite is drawn in the same low-resolution grid as the valley.

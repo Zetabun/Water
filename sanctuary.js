@@ -1,3 +1,4 @@
+import * as D from "./depths.js?v=0.10.0";
 import * as F from "./flood.js";
 import * as W from "./world.js";
 import { labels, fmt, routes } from "./data.js";
@@ -222,6 +223,7 @@ export const pace = (s, n) => Math.floor(progress(s, n).level / 5) * 0.02;
 export const rate = (s, i, boost = 0) =>
   1 +
   boost +
+  (D.event(s) === 4 ? 0.2 : 0) +
   0.1 * F.has(s, 32) +
   F.bless(s, 4) / 100 +
   (s.floods >= 15 ? 0.15 : 0) +

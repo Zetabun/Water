@@ -2,6 +2,25 @@
 
 Mine the rock face, catch water in the shaft and bring a valley back to life. Aquifer is a portrait browser game. Open the play link on a phone or use a mouse on desktop.
 
+## Update 0.10 — The Ancient Depths
+
+**On your phone**, hold a water seam to start. Tap **Next** for the current lesson and upcoming unlock, tap a buff on the left for its effect, or expand the upgrade panel to see a full list. Tap an upgrade icon to pin it. Hold a resource in the header to see its source. Guided tips reveal navigation in stages. **Settings** includes an independent drill sound switch and a clip fallback. Returning from sleep rebuilds the audio session. A tap may be necessary to resume sound.
+
+| Milestone | What opens |
+|---|---|
+| 5 | Five bonus inclusions per biome. The original 65 base rocks keep their normal drops and rewards. |
+| 10 | Claim rolling daily supplies. Missed days never break progress. One of six modifiers changes on Mondays at midnight UTC. |
+| 15–25 | Underground encounters and the first gate guardian. Hit the gold plus for triple progress. Normal strikes and drills work too. |
+| 50 | Repair the Crusher in the Chamber. Every 150 eligible breaks awards parts, every 600 a blueprint. Fossils supply parts and every third voyage gives salvage. |
+| 100 | The Condenser distils incoming surface water. Storage starts at 100%. Set a split under **Next → Water**. Water already stored and the shaft tank are protected. |
+| 150 | Resonance improves mineral chances. Awaken a level 5 item using one spare, parts, minerals, distilled water and ancient water. Set a wishlist target in Gear. |
+| 250 | Repair the Excavator to work another biome at 15–60% of drill strike rate. Collect its hold manually or automatically when full. Flood Rank 15 unlocks another crew. |
+| 400–1000 | Chrono improves activities and adds up to three offline hours within the 48h cap. The Reactor powers overdrive and the World Engine unlocks ten permanent levels. |
+
+**Minerals.** Five bonus inclusions roll independently of the underlying ore. Base chances are 10%, 5%, 2.5%, 0.45% and 0.05% respectively, modified by rare mineral bonuses. Each is additional loot. The field guide preserves old milestones. Mastery tracks lifetime counts separately from spendable stock. The fourth milestone for each mineral adds 1% local damage, with an extra 10% for recording all ten. Each distinct Mythic adds 1% water from rocks.
+
+**Continuity.** Machines, specimens, water banks, secondary holds, awakened gear and the journal survive floods. Background crews never advance the main survey or award gate Pearls. The existing production cap applies. Older saves import their mineral counts, with four parts, one blueprint and voyage salvage credited from depth 50.
+
 ## Update 0.9 — The Great Flood
 
 **First flood.** Open gate 100 and visit **Surface → Activities → Pearl shrine**. You can also open the shrine from the quick menu. Gate 100 earns 3 Pearls. In **Tree**, select Crank drill and Copper tools and plan both to start with a second drill and triple base damage. Or keep going to gate 150 for another 2 Pearls plus a first-clear Pearl. Review the payout and next shaft before confirming. Skipping the ceremony has no effect on rewards.
@@ -159,6 +178,7 @@ New games start with 8 hours of offline production. The base rises to 20 hours a
 
 Serve the repository root over HTTP, for example with `python -m http.server 8000`, and open `http://localhost:8000/`. No build or package installation is required. Run `node --test` with Node 22 or later for simulation tests.
 
+- `depths.js`, `depth-ui.js` and `depth-art.js` implement the Ancient Depths simulation, menus and pixel art.
 - `data.js` defines the economy, unlocks and catalogues.
 - `treasure.js` handles maps, cavern puzzles, chest tiers, discoveries and UTC contracts. `treasure-ui.js` draws the pixel art and menus for them.
 - `sanctuary.js` handles wildlife, residences, gifts and water distribution. `sanctuary-ui.js` draws their menus.

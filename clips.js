@@ -1,5 +1,5 @@
 // Use ordinary same-origin files for browsers that cannot decode inline media.
-let player;
+let player, motor;
 function sound(f, duration) {
   if (f === 524) return "test";
   if (f === 395) return duration < 0.08 ? "tap" : "rock";
@@ -33,6 +33,17 @@ export function playClip(f, duration, fail) {
     fail?.();
   }
 }
+export function drillClip() {
+  try {
+    motor ??= new Audio(new URL("./sounds/rotor.wav", import.meta.url).href);
+    motor.volume = 0.55;
+    motor.currentTime = 0;
+    motor.play()?.catch(() => {});
+  } catch {}
+}
 export function silence() {
+  motor?.pause();
+  motor = undefined;
   player?.pause();
+  player = undefined;
 }

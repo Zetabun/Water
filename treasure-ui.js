@@ -1,9 +1,9 @@
 import * as F from "./flood.js";
-import { chance } from "./equipment.js?v=0.9.0";
-import * as T from "./treasure.js?v=0.9.0";
-import { raw, labels, rewards, fmt, clock } from "./data.js?v=0.9.0";
-import { icon } from "./art.js?v=0.9.0";
-import { chestRegion, chestOptions } from "./game.js?v=0.9.0";
+import { chance } from "./equipment.js?v=0.10.0";
+import * as T from "./treasure.js?v=0.10.0";
+import { raw, labels, rewards, fmt, clock } from "./data.js?v=0.10.0";
+import { icon } from "./art.js?v=0.10.0";
+import { chestRegion, chestOptions } from "./game.js?v=0.10.0";
 const svg = (w, h, inside) =>
   `<svg aria-hidden="true" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges">${inside}</svg>`;
 const rect = (x, y, w, h, c) =>

@@ -1,5 +1,6 @@
+import { crystal, encounter } from "./depth-art.js?v=0.10.0";
 import { background, tile } from "./strata.js";
-import { floorInfo } from "./game.js?v=0.9.0";
+import { floorInfo } from "./game.js?v=0.10.0";
 import * as L from "./living.js";
 import {
   shellTarget,
@@ -11,8 +12,8 @@ import {
   ripe,
   skeleton,
   comboSpeed,
-} from "./game.js?v=0.9.0";
-import { fmt, minerals, raw, labels } from "./data.js?v=0.9.0";
+} from "./game.js?v=0.10.0";
+import { fmt, minerals, raw, labels } from "./data.js?v=0.10.0";
 const sheets = {};
 export function atlas(name) {
   if (!sheets[name]) {
@@ -212,20 +213,30 @@ export function mineScreen(canvas) {
     }
     marks[e.i] = [time, e.broken];
     if (s.motion) {
-      for (let k = 0; k < (e.broken ? 6 : 2); k++)
+      if (e.burst || e.quake || e.blast)
+        for (let i = 1; i < 56; i++)
+          vel[i] += Math.cos((x / 4 - i) * 0.5) * 2.4;
+      for (let k = 0; k < (e.broken ? 10 : 4); k++)
         fx.push({
           x,
           y,
           vx: Math.random() * 48 - 24,
           vy: -Math.random() * 40,
           t: time,
-          col: e.crit ? yellow : e.kind === 2 ? "#fe9450" : "#8a98c1",
+          col:
+            !e.manual && k % 2 === 0
+              ? "#ffb347"
+              : e.crit
+                ? yellow
+                : e.kind === 2
+                  ? "#fe9450"
+                  : "#8a98c1",
         });
       if (e.litres > 0 || e.sub)
         for (
           let k = 0;
           k <
-          (e.burst ? 23 : e.sub ? 4 : Math.min(11, Math.ceil(e.litres) + 1));
+          (e.burst ? 32 : e.sub ? 4 : Math.min(11, Math.ceil(e.litres) + 1));
           k++
         ) {
           beads.push({
@@ -329,6 +340,7 @@ export function mineScreen(canvas) {
           rect(c, x + 15, y, 1, 7, "#fff");
         }
       }
+      if (t.crystal) crystal(c, t.crystal, s.region, x, y, anim);
       if (t.ancient) {
         for (let j = -6; j <= 6; j++) {
           const w = 6 - Math.abs(j);
@@ -661,6 +673,7 @@ export function mineScreen(canvas) {
       );
       return a < 600;
     });
+    encounter(c, s, anim);
     if (open) {
       const im = atlas("DriftChest");
       if (im.naturalWidth) {

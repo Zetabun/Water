@@ -1,22 +1,26 @@
+import * as D from "./depths.js?v=0.10.0";
+import * as Depth from "./depth-ui.js?v=0.10.0";
+import { chamber } from "./depth-art.js?v=0.10.0";
+let expanded = false;
 import * as F from "./flood.js";
 import { shrine as floodUI } from "./flood-ui.js";
 import { landscapeShrine, floodScene } from "./flood-art.js";
-import * as S from "./sanctuary.js?v=0.9.0";
-import { sanctuaryUI } from "./sanctuary-ui.js?v=0.9.0";
+import * as S from "./sanctuary.js?v=0.10.0";
+import { sanctuaryUI } from "./sanctuary-ui.js?v=0.10.0";
 import { specimen as rockImage } from "./strata.js";
-import * as E from "./equipment.js?v=0.9.0";
+import * as E from "./equipment.js?v=0.10.0";
 import {
   equipmentUI,
   info as gearInfo,
   trait,
   describe,
   sprite as gearSprite,
-} from "./gear-ui.js?v=0.9.0";
-import * as T from "./treasure.js?v=0.9.0";
-import { treasureUI, lootText } from "./treasure-ui.js?v=0.9.0";
+} from "./gear-ui.js?v=0.10.0";
+import * as T from "./treasure.js?v=0.10.0";
+import { treasureUI, lootText } from "./treasure-ui.js?v=0.10.0";
 import * as W from "./world.js";
-import { landscape } from "./valley.js?v=0.9.0";
-import { playClip, silence } from "./clips.js";
+import { landscape } from "./valley.js?v=0.10.0";
+import { playClip, silence, drillClip } from "./clips.js?v=0.10.0";
 import * as L from "./living.js";
 import * as J from "./journal.js";
 import {
@@ -40,8 +44,8 @@ import {
   fmt,
   clock,
   raw,
-} from "./data.js?v=0.9.0";
-import * as G from "./game.js?v=0.9.0";
+} from "./data.js?v=0.10.0";
+import * as G from "./game.js?v=0.10.0";
 import {
   icon,
   crop,
@@ -49,7 +53,7 @@ import {
   atlas,
   mineScreen,
   activityArt,
-} from "./art.js?v=0.9.0";
+} from "./art.js?v=0.10.0";
 const $ = (q) => document.querySelector(q);
 const hud = $("#hud"),
   panel = $("#panel"),
@@ -91,7 +95,7 @@ const names = ["Mine", "Forge", "Surface", "Lab", "Relics"];
 const parent = () =>
   ["River", "Gardens", "Fossils", "Shrine"].includes(page)
     ? "Surface"
-    : page === "Guide"
+    : page === "Guide" || page === "Depths"
       ? "Mine"
       : page;
 const paint = (el, str) => {
@@ -181,7 +185,7 @@ function tone(f = 440, len = 0.09, v = 0.025, type = "square", end = f * 0.6) {
     playClip(f, len);
     return;
   }
-  if (!output || sfx.state === "closed") return;
+  if (!output || sfx.state !== "running") return;
   const o = sfx.createOscillator(),
     g = sfx.createGain(),
     t = sfx.currentTime;
@@ -195,11 +199,44 @@ function tone(f = 440, len = 0.09, v = 0.025, type = "square", end = f * 0.6) {
   o.start(t);
   o.stop(t + len);
 }
+let lastMotor = -1000,
+  stuckAt = 0,
+  stuckClock = -1;
+function drillSound(force = false) {
+  if (
+    !s.sound ||
+    !s.deep.drillSound ||
+    document.hidden ||
+    (!force && time() - lastMotor < 220)
+  )
+    return;
+  lastMotor = time();
+  if (usesClips()) return drillClip();
+  if (sfx?.state !== "running") return;
+  const o = sfx.createOscillator(),
+    g = sfx.createGain(),
+    t = sfx.currentTime;
+  o.type = "triangle";
+  o.frequency.setValueAtTime(156, t);
+  o.frequency.exponentialRampToValueAtTime(65, t + 0.19);
+  g.gain.setValueAtTime(0, t);
+  for (let j = 0; j < 5; j++) {
+    const a = t + 0.034 * j;
+    g.gain.linearRampToValueAtTime(0.048 / (1 + j * 0.55), a + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.003, a + 0.032);
+  }
+  g.gain.linearRampToValueAtTime(0, t + 0.19);
+  o.connect(g).connect(output);
+  o.start(t);
+  o.stop(t + 0.2);
+  tone(630, 0.045, 0.011, "triangle", 123);
+}
 function enableAudio() {
   if (!s.sound || document.hidden) return;
   const Context = window.AudioContext || window.webkitAudioContext;
   if (!Context || usesClips()) return;
   try {
+    if (sfx && stuckClock === sfx.currentTime && time() - stuckAt > 650) mute();
     if (!sfx || sfx.state === "closed") {
       try {
         if (navigator.audioSession) navigator.audioSession.type = "playback";
@@ -209,7 +246,17 @@ function enableAudio() {
       output.gain.value = 2.8;
       output.connect(sfx.destination);
       noise = null;
-      sfx.onstatechange = on;
+      const ctx = sfx;
+      ctx.onstatechange = () => {
+        if (ctx !== sfx) return;
+        on();
+        if (ctx.state === "interrupted" && !document.hidden)
+          ctx.resume().catch(on);
+      };
+    }
+    if (stuckClock !== sfx.currentTime) {
+      stuckClock = sfx.currentTime;
+      stuckAt = time();
     }
     if (sfx.state !== "running") {
       sfx.resume().catch(on);
@@ -250,6 +297,7 @@ function mute() {
   if (sfx && sfx.state !== "closed") sfx.close().catch(() => {});
   sfx = null;
   output = null;
+  stuckClock = -1;
   try {
     if (navigator.audioSession?.type === "playback")
       navigator.audioSession.type = "auto";
@@ -296,6 +344,7 @@ function go(to) {
   if (dialog.open) dialog.close();
   modal = "";
   page = to;
+  expanded = false;
   tab = 0;
   sel = 0;
   cell = to === "Fossils" ? 15 : 11;
@@ -497,6 +546,28 @@ function activeBuffs() {
   function add(name, description, tag, img) {
     list.push({ name, description, tag, img });
   }
+  if (s.deep.rush)
+    add("Motherlode", "Double stone", clock(s.deep.rush), "stone");
+  if (s.deep.over)
+    add("Overdrive", "Machine output +50%", clock(s.deep.over), "gear");
+  if (D.event(s) >= 0) {
+    const [n, v] = D.events[D.event(s)];
+    add(n, v, "Weekly", "wind");
+  }
+  if (s.deep.level[0])
+    add(
+      "Crusher",
+      "Breaks extra rocks automatically",
+      "Lv " + s.deep.level[0],
+      "hammer",
+    );
+  if (s.deep.heart)
+    add(
+      "Mythic minerals",
+      "Rock water +" + s.deep.heart + "%",
+      "Permanent",
+      "gem",
+    );
   if (s.flood.trial >= 0)
     add(
       F.phase(s),
@@ -673,34 +744,32 @@ function buffBar() {
   const list = activeBuffs(),
     w = s.world;
   paint(
-    $("#statusBar"),
-    text(
+    $("#buffRail"),
+    list
+      .slice(0, 4)
+      .map(({ name, tag, img }, i) =>
+        action("buffIcon:" + i, buffArt(img), "buffIcon", name + " " + tag),
+      )
+      .join("") +
       action(
         "buffs",
-        list[0]?.tag.match(/^\d{1,2}:\d{2}$/)
-          ? list[0].tag
-          : list.length
-            ? "Buffs"
-            : "Buffs ›",
+        list.length > 4 ? "+" + (list.length - 4) : "Buffs",
         "buffText",
-        "Active buffs",
-      ) +
-        list
-          .slice(0, 3)
-          .map(({ name, tag, img }, i) =>
-            action("buffIcon:" + i, buffArt(img), "buffIcon", name + " " + tag),
-          )
-          .join("") +
-        (list.length > 3
-          ? action(
-              "buffs",
-              "+" + (list.length - 3),
-              "buffMore",
-              "All active buffs",
-            )
-          : ""),
-      "buffIcons",
-    ) +
+      ),
+  );
+  if (s.journal.tips && s.record < 10 && !s.chestStarted)
+    return paint(
+      $("#statusBar"),
+      action("next", "What’s next? ›", "nextLink") +
+        action("waterInfo", "Water guide ›", "green") +
+        action("goals", "Goals ›", "gold"),
+    );
+  paint(
+    $("#statusBar"),
+    action("next", (Depth.ready(s) ? "★ " : "") + "Next ›", "nextLink") +
+      (page === "Mine" && s.record >= 50
+        ? action("machines", "Chamber", "green")
+        : action("buffs", list.length + " buffs", "buffText")) +
       action(
         "hunt",
         (T.ready(s) + T.waiting(s) ? "★ " : "") +
@@ -741,6 +810,7 @@ function buffsUI() {
           "h base + " +
           (w.ranks[W.TIME] - w.inherited) +
           "h found" +
+          (s.deep.level[4] ? " + " + s.deep.level[4] + "h Chrono" : "") +
           (F.has(s, 52)
             ? " + " + (1 + 2 * F.has(s, 58)) + "h from Pearls"
             : "") +
@@ -1003,6 +1073,37 @@ function forecast() {
     btn("wildlife", "Wildlife journal", "mint wide")
   );
 }
+let sourceTitle = "",
+  sourceInfo = "",
+  holdTimer;
+hud.addEventListener("pointerdown", (e) => {
+  const index = [...hud.children].indexOf(e.target.closest("button"));
+  if (index < 0 || index > 3) return;
+  clearTimeout(holdTimer);
+  holdTimer = setTimeout(() => {
+    const b = s.region;
+    sourceTitle = [
+      "Stone",
+      b === 0 ? "Copper" : labels[raw(b)],
+      "Iron bars",
+      "Gems",
+    ][index];
+    sourceInfo = [
+      "Every broken rock gives stone. Spend it on tools and drills.",
+      b === 0
+        ? "Mine copper from depth 11. Smelt four ore for one bar."
+        : "Mine " +
+          areas[b][0] +
+          " for this material. It pays for tanks, tools or gate tolls.",
+      "Smelt four iron ore from the Flooded Caves in the Forge. Use bars for machinery, tools and gates.",
+      "Discover minerals, crack geodes and collect daily supplies. Gems unlock projects and crafting.",
+    ][index];
+    pop("source");
+  }, 500);
+});
+for (const ev of ["pointerup", "pointercancel", "pointerleave"])
+  hud.addEventListener(ev, () => clearTimeout(holdTimer));
+hud.oncontextmenu = (e) => e.preventDefault();
 function resources() {
   buffBar();
   const items = [
@@ -1029,6 +1130,7 @@ function resources() {
   paint(
     nav,
     names
+      .filter((n, i) => !s.journal.tips || s.record >= [0, 25, 0, 50, 50][i])
       .map((n) =>
         action(
           "go:" + n,
@@ -1608,14 +1710,42 @@ const unlocks = {
   ],
   50: [
     "Research & relics",
-    "Spend samples in the Lab. Your Brass Float floods the second row at 70% while equipped. The pond also hosts fossil digs.",
+    "Spend samples in the Lab. Equip Brass Float for earlier flooding. Dig fossils at the pond. Tap Chamber above the mine to restore the Ancient Crusher.",
     "Research a skill",
     "go:Lab",
     "Lab",
   ],
+  150: [
+    "Resonance and stars",
+    "Open a level 5 item in Gear. Spend a spare, minerals and water to awaken it. The Resonance Engine helps you find rare inclusions.",
+    "Inspect gear",
+    "gear",
+    "Forge",
+  ],
+  250: [
+    "A second shaft",
+    "Build the Excavator to mine a second biome while you work elsewhere. Pick a destination, then collect the hold or switch on automation.",
+    "Inspect shafts",
+    "shafts",
+    "Forge",
+  ],
+  400: [
+    "Time recovered",
+    "The Chrono Engine extends offline time and speeds up river and garden work.",
+    "Open chamber",
+    "machine:4",
+    "Forge",
+  ],
+  600: [
+    "Power from water",
+    "The Reactor turns incoming water into charges for machine overdrive.",
+    "Open reactor",
+    "machine:5",
+    "Forge",
+  ],
   100: [
     "The Great Flood",
-    "You earned 3 Pearls. Keep digging for more, or plan a Great Flood. Try Crank drill and Copper tools to speed up your next shaft. The valley stays restored.",
+    "Your Condenser is available in Chamber. You earned 3 Pearls. Keep digging for more, or plan a Great Flood. Try Crank drill and Copper tools to speed up your next shaft. The valley stays restored.",
     "See the shrine",
     "go:Shrine",
     "Prestige",
@@ -1863,7 +1993,13 @@ function mineUI() {
       "line",
     ) +
       bar(s.done, G.quota(s)) +
-      tracker(),
+      (s.deep.target >= 0 && s.deep.zone === s.region
+        ? action(
+            "dex",
+            D.encounterName(s.deep.target) + " • " + s.deep.hp + " HP • Tap +",
+            "enemyTitle",
+          )
+        : tracker()),
   );
   paint(
     over,
@@ -1937,6 +2073,7 @@ function mineUI() {
       ),
     );
   for (let [i, it] of shop[tab].entries()) {
+    if (s.journal.tips && s.record < 10 && it[6] > s.depth + 2) continue;
     const q = G.quote(s, it);
     let txt = it[1] + (it[7] && q.lv ? " " + q.lv : "");
     const part = { tip: 0, belt: 1, tray: 2 }[it[0]];
@@ -1946,13 +2083,36 @@ function mineUI() {
       : s.depth < it[6]
         ? action("depth", "D." + it[6], "price dim")
         : price("buy:" + i, q.res, q.cost, !q.reason);
-    arr.push(row(it[3], txt, it[2], control));
+    const watch = 10 * tab + i;
+    const pinned = s.deep.shop === watch;
+    const compare =
+      it[7] && !q.full ? " • Lv " + q.lv + " → " + (q.lv + 1) : "";
+    arr.push(
+      row(
+        action(
+          "watch:" + watch,
+          icon(it[3]) + (pinned ? "★" : ""),
+          "watch",
+          pinned ? "Unpin " + it[1] : "Pin " + it[1],
+        ),
+        txt,
+        it[2] + compare,
+        control,
+      ),
+    );
   }
   const quick =
-    action("living", "Events", "eventsLink", "Discoveries and events") +
+    (s.journal.tips && s.record < 10 && s.living.pending < 0
+      ? ""
+      : action("living", "Events", "eventsLink", "Discoveries and events")) +
     action("quick", icon("chest"), "end", "Activities and boosts");
   return (
     tabs(["Tools", "Drills", "Water"], tab, "tab", quick) +
+    (expanded
+      ? mini(
+          "Tap an upgrade icon to pin it in Next. Hold a resource above to learn where to get it.",
+        )
+      : "") +
     rows(arr) +
     (tab === 0 && (!s.region || G.bit(s).owned) ? bitCard(s.region) : "") +
     btn("depth", "Biome, ore & gate requirements", "wide ghost") +
@@ -3038,6 +3198,7 @@ function guideUI() {
   if (tab === 1)
     return (
       sceneTitle("Field guide") +
+      btn("atlas", "All 130 minerals & mastery ›", "wide mint") +
       tabs(["Minerals", "Fossils", "Biomes"]) +
       picture("Fossils", 381, 682) +
       btn("go:Fossils", "Visit the workshop", "wide")
@@ -3045,6 +3206,7 @@ function guideUI() {
   if (tab === 2)
     return (
       sceneTitle("Field guide") +
+      btn("atlas", "All 130 minerals & mastery ›", "wide mint") +
       tabs(["Minerals", "Fossils", "Biomes"]) +
       rows(
         areas.map(([name], j) =>
@@ -3083,6 +3245,7 @@ function guideUI() {
   );
   return (
     sceneTitle("Field guide") +
+    btn("atlas", "All 130 minerals & mastery ›", "wide mint") +
     tabs(["Minerals", "Fossils", "Biomes"]) +
     spread +
     line(action("region:-1", "<"), areas[b][0], "line").replace(
@@ -3140,7 +3303,24 @@ function guideUI() {
     bitCard(b)
   );
 }
+const machineArt = document.createElement("canvas");
+machineArt.width = 224;
+machineArt.height = 94;
+machineArt.onclick = (e) => {
+  const r = machineArt.getBoundingClientRect(),
+    x = ((e.clientX - r.left) * 224) / r.width,
+    y = ((e.clientY - r.top) * 94) / r.height;
+  run(
+    "machine:" +
+      (y < 46
+        ? Math.floor(x / 56)
+        : 4 + Math.min(2, Math.max(0, Math.floor((x - 28) / 56)))),
+  );
+};
+let lastMachine = 0;
 const views = {
+  Depths: () =>
+    Depth.hub(s, { btn, action, text, line, mini, bar, icon, row, rows }),
   Mine: mineUI,
   Forge: forgeUI,
   Surface: surfaceUI,
@@ -3161,7 +3341,14 @@ function render() {
     pop("welcome");
   resources();
   play.hidden = page !== "Mine";
+  $("#drawer").hidden = page !== "Mine";
+  $("#drawer").textContent = expanded ? "▼ Back to mine" : "▲ Expand upgrades";
+  $("#drawer").setAttribute("aria-expanded", String(expanded));
+  $("#app").classList.toggle("expanded", expanded && page === "Mine");
+  $("#app").classList.toggle("aurora", !!s.deep.skin);
   paint(panel, activityFind() + views[page]());
+  const artBox = $("#machineArt");
+  if (artBox && !artBox.contains(machineArt)) artBox.append(machineArt);
   const target = page === "Mine" && s.journal.tips ? goal()[2] : "";
   for (const el of panel.querySelectorAll(".focusStep"))
     el.classList.remove("focusStep");
@@ -3209,7 +3396,13 @@ function showDialog() {
     t = G.tank(s),
     a = areas[G.band(s)];
   const pair = (n, v) => line(n, text(v, "green"), "line box");
-  if (modal === "localBit") {
+  if (modal === "source") {
+    h = sourceTitle;
+    body =
+      caption(sourceInfo) +
+      btn("bag", "Open inventory", "wide mint") +
+      btn("close", "Close", "wide ghost");
+  } else if (modal === "localBit") {
     h = areas[s.region][0];
     body =
       shaftInfo(s.region) +
@@ -3298,6 +3491,9 @@ function showDialog() {
             ? "Finish depth 10 with 100 L. Send 60 L through the gate to restore the spring and power a permanent drill."
             : "Release water to harvest shells and restore the surface. Save a full tank for your next gate."),
         "copy",
+      ) +
+      mini(
+        "Tap Next for your current goal. Expand upgrades to browse the whole list. Tap a buff beside the mine to inspect it.",
       ) +
       btn(
         "begin",
@@ -3432,8 +3628,9 @@ function showDialog() {
   } else if (modal === "settings") {
     h = "Aquifer";
     body =
-      caption("Water Miner • 0.9 • Local save") +
+      caption("Water Miner • 0.10 • Local save") +
       btn("welcome", "Replay onboarding", "wide mint") +
+      btn("next", "Field notes & next unlock", "wide ghost") +
       btn("goals", "Goals, medals & tips", "wide ghost") +
       btn("living", "Discoveries & events", "wide ghost") +
       line(
@@ -3443,6 +3640,10 @@ function showDialog() {
           "center",
         ),
         "box line",
+      ) +
+      pair("Drill sound", toggler("motor", s.deep.drillSound)) +
+      mini(
+        "Uses the main Sound switch. Tap after unlocking your phone to resume audio.",
       ) +
       (window.AudioContext || window.webkitAudioContext
         ? line(
@@ -3549,6 +3750,11 @@ function showDialog() {
         "Open gate 100 for 3 Pearls, or gate 150 if you started at depth 101. One flood earns one rank. Plan upgrades in Tree, then choose blessings and challenges in Next run. Review before committing. Records shows the next rank and biome mastery. Your shaft, ordinary tools and ore reset. Your sanctuary, gear, local bits, research and collections carry over.",
       ],
       [
+        "Depths",
+        "Ancient Depths",
+        "Tap Next for your next unlock, mineral mastery, supply calendar and journal. At depth 50 the Chamber opens. Parts come from encounters, fossil digs and mining. Every third voyage gives salvage. Restore the Condenser and split incoming water to fund advanced machines. Floods preserve restored machines, water stores, field notes and awakened gear.",
+      ],
+      [
         "Away",
         "Offline progress and saves",
         "Drills and background activities run up to your offline limit. Drills park at a funded gate after 20 minutes. Check Buffs → Mastery for your cap. Settings lets you export a save before moving devices.",
@@ -3597,53 +3803,61 @@ function showDialog() {
   } else if (modal === "quick") {
     h = "Activities & boosts";
     body =
+      btn("next", "Ancient Depths • What’s next?", "wide mint") +
+      (s.record >= 50
+        ? btn("machines", "Machinery & water network", "wide ghost")
+        : "") +
       btn("hunt", "Maps • Finds • Daily contracts", "wide mint") +
-      rows([
-        row(
-          "chest",
-          "Drift Chest" +
-            (T.bonusCount(s) ? " + " + T.bonusCount(s) + " rewards" : ""),
-          s.chests.length +
-            "/" +
-            F.chestCap(s) +
-            " • " +
-            (!s.chestStarted
-              ? "Build a drill"
-              : s.chests.length >= F.chestCap(s)
-                ? "Full"
-                : clock(1200 - s.chestTime)),
-          btn("chest", "Open"),
+      rows(
+        [
+          row(
+            "chest",
+            "Drift Chest" +
+              (T.bonusCount(s) ? " + " + T.bonusCount(s) + " rewards" : ""),
+            s.chests.length +
+              "/" +
+              F.chestCap(s) +
+              " • " +
+              (!s.chestStarted
+                ? "Build a drill"
+                : s.chests.length >= F.chestCap(s)
+                  ? "Full"
+                  : clock(1200 - s.chestTime)),
+            btn("chest", "Open"),
+          ),
+          row(
+            "sail",
+            "Expeditions",
+            s.trips + " trips",
+            btn("go:River", "Visit"),
+          ),
+          row(
+            "leaf",
+            "Water gardens",
+            s.harvest + " crops",
+            btn("go:Gardens", "Visit"),
+          ),
+          row(
+            "bone",
+            "Fossil workshop",
+            s.digs + " slabs",
+            btn("go:Fossils", "Visit"),
+          ),
+          row(
+            "pearls",
+            "Pearl shrine",
+            "Rank " +
+              s.floods +
+              " • " +
+              s.pearls +
+              " P" +
+              (s.earned ? " +" + F.summary(s).total : ""),
+            btn("go:Shrine", "Visit"),
+          ),
+        ].filter(
+          (_, i) => !s.journal.tips || s.record >= [0, 10, 25, 50, 100][i],
         ),
-        row(
-          "sail",
-          "Expeditions",
-          s.trips + " trips",
-          btn("go:River", "Visit"),
-        ),
-        row(
-          "leaf",
-          "Water gardens",
-          s.harvest + " crops",
-          btn("go:Gardens", "Visit"),
-        ),
-        row(
-          "bone",
-          "Fossil workshop",
-          s.digs + " slabs",
-          btn("go:Fossils", "Visit"),
-        ),
-        row(
-          "pearls",
-          "Pearl shrine",
-          "Rank " +
-            s.floods +
-            " • " +
-            s.pearls +
-            " P" +
-            (s.earned ? " +" + F.summary(s).total : ""),
-          btn("go:Shrine", "Visit"),
-        ),
-      ]) +
+      ) +
       beltUI() +
       btn("abilities", "Active skills", "wide ghost") +
       btn("control", "Automation", "wide ghost");
@@ -3822,6 +4036,21 @@ function beltUI() {
 }
 function notifyHit(e) {
   mine.impact(e, s);
+  if (e.crystal >= 7) {
+    if (
+      e.crystal >= 8 &&
+      s.motion &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      canvas.animate(
+        [{ filter: "brightness(1.65) saturate(1.6)" }, { filter: "none" }],
+        320,
+      );
+    const n = D.names[s.region * 10 + e.crystal];
+    tone(800 + 100 * e.crystal, 0.25, 0.035, "sine", 1800);
+    if (e.crystal >= 8 || s.deep.counts[s.region * 10 + e.crystal] === 1)
+      toast(D.rarity[D.grades[e.crystal]] + " • " + n + "! See Minerals", 2900);
+  }
   if (e.ancient) {
     chime();
     toast("Ancient seam • +1 Pearl at your next flood", 3200);
@@ -3849,9 +4078,16 @@ function notifyHit(e) {
       120,
     );
   if (e.manual && !e.cascade) {
-    tone(e.broken ? 395 : 285, 0.1, 0.058, "triangle", e.broken ? 170 : 125);
+    tone(
+      e.broken ? 395 + Math.min(8, Math.floor(s.journal.combo / 5)) * 24 : 285,
+      0.1,
+      0.058,
+      "triangle",
+      e.broken ? 170 : 125,
+    );
     if (s.haptic && navigator.vibrate && e.crit) navigator.vibrate(15);
-  } else if (page === "Mine" && e.broken) tone(265, 0.065, 0.018, "triangle");
+  } else if (page === "Mine" && !e.cascade && !e.manual && !e.blast)
+    drillSound();
   if (e.litres && page === "Mine" && !e.cascade)
     setTimeout(() => tone(495, 0.11, 0.029, "sine", 825), 160);
   if (
@@ -3906,7 +4142,7 @@ function tap(i) {
         Math.abs((j % 8) - (i % 8)) <= 1 &&
         Math.abs(Math.floor(j / 8) - Math.floor(i / 8)) <= 1
       )
-        G.strike(s, j, false, notifyHit, 1e5);
+        G.strike(s, j, false, (e) => notifyHit({ ...e, blast: true }), 1e5);
     tone(110, 0.38, 0.045, "triangle", 20);
     stop();
     return;
@@ -3917,8 +4153,20 @@ function tap(i) {
   )
     return;
   const rock = s.tiles[i];
+  const enemy = s.deep.target;
   const pending = s.living.pending;
   G.strike(s, i, true, notifyHit);
+  if (enemy >= 0 && s.deep.target < 0) {
+    chime();
+    toast(
+      D.encounterName(enemy) +
+        " cleared • " +
+        (enemy < 7
+          ? D.encounters[enemy][1]
+          : "Ancient water, gear and a blueprint"),
+      3000,
+    );
+  }
   if (pending < 0 && s.living.pending >= 0) {
     chime();
     toast("Discovery! " + L.sites[s.living.pending][0] + " • Tap Events", 3200);
@@ -4070,6 +4318,28 @@ function run(str) {
     j = +val;
   on();
   tone(395, 0.055, 0.012, "square", 435);
+  if (Depth.handle(s, a, i, j, { go, toast, chime })) return;
+  if (a === "drawer") {
+    stop();
+    expanded = !expanded;
+    panel.scrollTop = 0;
+    return;
+  }
+  if (a === "watch") {
+    s.deep.shop = s.deep.shop === i ? -1 : i;
+    return toast(s.deep.shop < 0 ? "Unpinned" : "Pinned in Next");
+  }
+  if (a === "showPin") {
+    go("Mine");
+    tab = Math.floor(s.deep.shop / 10);
+    expanded = true;
+    requestAnimationFrame(() =>
+      panel
+        .querySelector('[data-act="watch:' + s.deep.shop + '"]')
+        ?.scrollIntoView({ block: "center" }),
+    );
+    return;
+  }
   if (page === "Shrine" && shrineAction(a, i)) return;
   if (
     modal === "equipment" &&
@@ -4427,6 +4697,10 @@ function run(str) {
       );
       break;
     }
+    case "motor":
+      s.deep.drillSound = 1 - s.deep.drillSound;
+      if (s.deep.drillSound) drillSound(true);
+      break;
     case "soundTest":
       testSound();
       break;
@@ -4872,6 +5146,7 @@ function parseSave(data) {
     base = G.fresh();
   S.migrate(v);
   F.migrate(v);
+  D.migrate(v);
   v.bits ??= 0;
   if (
     !v ||
@@ -4896,6 +5171,7 @@ function parseSave(data) {
   if (
     !valid(v) ||
     !F.valid(v) ||
+    !D.valid(v) ||
     !L.valid(v.living) ||
     !W.valid(v.world) ||
     !T.valid(v) ||
@@ -5111,7 +5387,8 @@ function resume() {
     prevSeam = s.flood.seam;
   const sec = Math.max(0, (Date.now() - s.at) / 1000);
   if (sec >= 1) {
-    const prevGear = s.gear.total,
+    const prevWins = s.deep.wins.reduce((a, b) => a + b),
+      prevGear = s.gear.total,
       prevHarvest = s.harvest,
       oldRanks = [...s.world.ranks],
       old = s.depth,
@@ -5139,6 +5416,20 @@ function resume() {
       if (!prevSeam && s.flood.seam)
         report =
           text("Ancient seam • +1 Pearl at your next flood", "payout") + report;
+      const wins = s.deep.wins.reduce((a, b) => a + b) - prevWins;
+      if (wins)
+        report =
+          text("Encounters won • " + wins + " • Loot collected", "payout") +
+          report;
+      if (D.ownedShafts(s))
+        report =
+          btn(
+            "shafts",
+            "Background shafts • " +
+              s.deep.crew.reduce((n, c) => n + D.load(c), 0) +
+              " stored",
+            "wide ghost",
+          ) + report;
       if (s.harvest > prevHarvest)
         report =
           text(
@@ -5176,11 +5467,13 @@ function pause() {
   stop();
   save();
   hidden = true;
+  // Discard interrupted iOS audio graphs. Rebuild on the first trusted gesture.
+  mute();
 }
 function wake() {
   if (!hidden) return;
   hidden = false;
-  if (sfx) enableAudio();
+  if (s.sound) enableAudio();
   resume();
   frameTime = time();
 }
@@ -5228,6 +5521,15 @@ let carry = 0,
 function frame(now) {
   requestAnimationFrame(frame);
   if (hidden) return;
+  if (page === "Depths" && machineArt.isConnected && now - lastMachine > 70) {
+    chamber(
+      machineArt.getContext("2d"),
+      s,
+      s.motion ? now / 1000 : 0,
+      Depth.ui.m,
+    );
+    lastMachine = now;
+  }
   const dt = frameTime ? Math.max(0, (now - frameTime) / 1000) : 0;
   frameTime = now;
   if (dt > 5) {
@@ -5247,16 +5549,21 @@ function frame(now) {
       oldEvent = w.event,
       oldFind = w.pending,
       oldSite = w.site;
+    const enemy = s.deep.target;
     const trial = s.flood.trial,
       won = F.challengeDone(s);
     G.step(
       s,
       0.1,
-      page === "Mine" ? notifyHit : null,
+      page === "Mine" && !expanded && !dialog.open ? notifyHit : null,
       false,
       held,
-      page === "Mine" && !dialog.open,
+      page === "Mine" && !expanded && !dialog.open,
     );
+    if (enemy >= 0 && s.deep.target < 0 && !dialog.open) {
+      chime();
+      toast(D.encounterName(enemy) + " cleared • Rewards collected");
+    }
     if (trial === 6 && s.flood.trial < 0)
       toast("Time up • Trial ended, progress kept");
     else if (!won && F.challengeDone(s)) {
@@ -5353,7 +5660,7 @@ function frame(now) {
     render();
     lastUI = now;
   }
-  if (page === "Mine" && now - lastDraw > (s.motion ? 30 : 60)) {
+  if (page === "Mine" && !expanded && now - lastDraw > (s.motion ? 30 : 60)) {
     mine.draw(s, now, modal === "chest");
     lastDraw = now;
   }

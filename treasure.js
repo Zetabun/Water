@@ -1,5 +1,6 @@
+import * as D from "./depths.js?v=0.10.0";
 import * as F from "./flood.js";
-import * as E from "./equipment.js?v=0.9.0";
+import * as E from "./equipment.js?v=0.10.0";
 // Treasure rolls never consume the rock, equipment or event random streams.
 
 const zeros = (n) => Array(n).fill(0);
@@ -31,7 +32,8 @@ export function tier(s) {
   while (i >= 0 && !s.treasure.bonus[i]) i--;
   return i < 0 ? (s.treasure.tiers[0] ?? 0) : i;
 }
-export const ironBoost = (s) => (F.has(s, 49) ? 60 : F.bless(s, 7));
+export const ironBoost = (s) =>
+  F.has(s, 49) ? 60 : F.bless(s, 7) + (D.event(s) === 3 ? 10 : 0);
 export function drift(s, b) {
   if (s.chests.length >= F.chestCap(s)) return;
   const t = s.treasure,
