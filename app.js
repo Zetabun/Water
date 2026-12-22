@@ -1,3 +1,5 @@
+import { playClip, silence } from "./clips.js";
+import * as L from "./living.js";
 import * as J from "./journal.js";
 import {
   areas,
@@ -24,7 +26,7 @@ import {
   iconFor,
   raw,
 } from "./data.js";
-import * as G from "./game.js?v=0.3.0";
+import * as G from "./game.js?v=0.4.0";
 import {
   icon,
   crop,
@@ -32,7 +34,7 @@ import {
   atlas,
   mineScreen,
   activityArt,
-} from "./art.js?v=0.3.0";
+} from "./art.js?v=0.4.0";
 const $ = (q) => document.querySelector(q);
 const hud = $("#hud"),
   panel = $("#panel"),
@@ -155,25 +157,87 @@ function toast(str, ms = 2200) {
     $("#toast").classList.add("show");
   }
 }
+let output;
+const usesClips = () =>
+  s.clips || !(window.AudioContext || window.webkitAudioContext);
 function tone(f = 440, len = 0.09, v = 0.025, type = "square", end = f * 0.6) {
-  if (!s.sound || !sfx || sfx.state !== "running") return;
+  if (!s.sound || document.hidden) return;
+  if (usesClips()) {
+    playClip(f, len);
+    return;
+  }
+  if (!output || sfx.state === "closed") return;
   const o = sfx.createOscillator(),
     g = sfx.createGain(),
     t = sfx.currentTime;
   o.type = type;
   o.frequency.setValueAtTime(f, t);
   o.frequency.exponentialRampToValueAtTime(end, t + len);
-  g.gain.setValueAtTime(v, t);
-  g.gain.exponentialRampToValueAtTime(0.00001, t + len);
-  o.connect(g).connect(sfx.destination);
-  o.start();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(v, t + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  o.connect(g).connect(output);
+  o.start(t);
   o.stop(t + len);
 }
 function enableAudio() {
-  if (!s.sound) return;
+  if (!s.sound || document.hidden) return;
+  const Context = window.AudioContext || window.webkitAudioContext;
+  if (!Context || usesClips()) return;
   try {
-    if (!sfx && window.AudioContext) sfx = new AudioContext();
-    if (sfx?.state === "suspended") sfx.resume();
+    if (!sfx || sfx.state === "closed") {
+      try {
+        if (navigator.audioSession) navigator.audioSession.type = "playback";
+      } catch {}
+      sfx = new Context();
+      output = sfx.createGain();
+      output.gain.value = 2.8;
+      output.connect(sfx.destination);
+      noise = null;
+      sfx.onstatechange = on;
+    }
+    if (sfx.state !== "running") {
+      sfx.resume().catch(on);
+      // Start a buffer synchronously inside the gesture even when resume is pending.
+      const prime = sfx.createBufferSource();
+      prime.buffer = sfx.createBuffer(1, 1, sfx.sampleRate);
+      prime.connect(output);
+      prime.start();
+    }
+  } catch {
+    on();
+  }
+}
+function testSound() {
+  s.sound = true;
+  enableAudio();
+  if (usesClips()) {
+    toast("Playing test chime • Check media volume");
+    playClip(524, 0.65, () => toast("Audio blocked • Tap Test to retry"));
+    return;
+  }
+  if (!output) return toast("Try Clips mode for audio");
+  tone(524, 0.32, 0.07, "sine", 785);
+  setTimeout(() => tone(785, 0.34, 0.07, "sine", 1046), 180);
+  setTimeout(() => {
+    if (s.sound && modal === "settings")
+      toast(
+        sfx.state === "running"
+          ? "Sound on • Check media volume if quiet"
+          : "Tap Test again to resume audio",
+        3500,
+      );
+  }, 450);
+}
+function mute() {
+  silence();
+  if (output) output.disconnect();
+  if (sfx && sfx.state !== "closed") sfx.close().catch(() => {});
+  sfx = null;
+  output = null;
+  try {
+    if (navigator.audioSession?.type === "playback")
+      navigator.audioSession.type = "auto";
   } catch {}
 }
 let noise;
@@ -193,9 +257,9 @@ function crunch() {
     filter = sfx.createBiquadFilter(),
     v = sfx.createGain();
   a.buffer = noise;
-  filter.frequency.value = 1700;
-  v.gain.value = 0.1;
-  a.connect(filter).connect(v).connect(sfx.destination);
+  filter.frequency.value = 2300;
+  v.gain.value = 0.15;
+  a.connect(filter).connect(v).connect(output);
   a.start();
 }
 function chime() {
@@ -297,6 +361,7 @@ function waterSteps() {
       high,
       "A second row floods. Keep breaking submerged rocks to grow shells.",
     ],
+    [75, "New rocks are 50% more likely to hold a rare mineral."],
     [100, "Drills run 25% faster. A full tank lets you open a surveyed gate."],
   ];
 }
@@ -312,7 +377,8 @@ function nextWater() {
   if (pct(s) < 25) return "25% → faster drills";
   if (pct(s) < 50) return "50% → flood bottom row";
   if (pct(s) < high) return high + "% → flood row 2";
-  return "100% → +25% drills";
+  if (pct(s) < 75) return "75% → more rare rocks";
+  return "Rare ×" + G.rareMultiplier(s) + " • Full → +25%";
 }
 function waterGuide() {
   const n = G.town(s),
@@ -408,6 +474,10 @@ function releasePreview() {
       ["Tank", fmt(s.water) + " → " + fmt(after.water) + " L"],
       ["Drill speed", "+" + G.pressure(s) + "% → +" + G.pressure(after) + "%"],
       ["Flooded rows", rows(s) + " → " + rows(after)],
+      [
+        "Rare chance",
+        G.rareMultiplier(s) + "× → " + G.rareMultiplier(after) + "×",
+      ],
       ["Shells collected", shells],
       ["Loot", "+" + ore + " " + labels[raw(s.region)]],
       ["Sent to surface", "+" + fmt(litres) + " L"],
@@ -809,6 +879,146 @@ const unlocks = {
 };
 let unlocked = 0;
 
+let livingTab = 0;
+const leftTime = (n) => clock(Math.ceil(n));
+function livingBadge() {
+  const w = s.living;
+  const pending = w.pending >= 0,
+    active = w.site >= 0;
+  const site = L.sites[pending ? w.pending : w.site],
+    event = L.events[w.event];
+  let top = event ? event[0] + "  " + leftTime(w.seconds) : "";
+  let bottom = pending
+    ? "Explore • " + site[0] + " ›"
+    : active
+      ? (w.marks.length
+          ? (w.site === L.VAULT ? "Seals " : "Crystals ") +
+            (6 - w.marks.length) +
+            "/6"
+          : site[0]) +
+        "  " +
+        leftTime(w.remaining)
+      : "";
+  if (!top && !bottom) return "";
+  return action(
+    "living",
+    (top ? text(top, "green") : "") + (bottom ? text(bottom, "gold") : ""),
+    "pulse",
+  );
+}
+function livingUI() {
+  const w = s.living,
+    site = L.sites[w.pending >= 0 ? w.pending : w.site],
+    event = L.events[w.event];
+  let body = tabs(["Now", "Finds", "Events"], livingTab, "livingTab");
+  if (livingTab === 1)
+    return (
+      body +
+      caption(
+        w.found.filter(Boolean).length +
+          " / 5 explored • " +
+          (L.collection(s)
+            ? "+5% water unlocked"
+            : "Find all five for +5% water forever"),
+      ) +
+      rows(
+        L.sites.map(([name, sec, img, desc], i) =>
+          row(
+            img,
+            name,
+            desc,
+            text("×" + w.found[i], w.found[i] ? "green" : "sub"),
+          ),
+        ),
+      ) +
+      caption(
+        "Discoveries wait for you. Their timers only run on the mining board.",
+      )
+    );
+  if (livingTab === 2)
+    return (
+      body +
+      caption(
+        "After the first event, a new one starts every 5–12 minutes of play. Timers pause while away.",
+      ) +
+      rows(
+        L.events.map(([name, sec, img, desc], i) =>
+          row(
+            img,
+            name + " • " + clock(sec),
+            desc,
+            text("×" + w.seen[i], w.event === i ? "green" : "sub"),
+          ),
+        ),
+      )
+    );
+  if (site) {
+    body += text(
+      line(
+        icon(site[2]) + " " + site[0],
+        w.pending >= 0 ? "Found!" : leftTime(w.remaining),
+        "barrow gold",
+      ) +
+        text(site[3], "copy") +
+        (w.pending >= 0
+          ? btn(
+              "explore",
+              w.pending === L.RUINS
+                ? "Recover loot"
+                : "Explore now" + (site[1] ? " • " + clock(site[1]) : ""),
+              "wide mint",
+            )
+          : bar(w.remaining, site[1]) +
+            caption(
+              (w.marks.length ? w.marks.length + " left • " : "") +
+                "Paused until you return to the mine",
+            )),
+      "box findCard",
+    );
+  } else
+    body += text(
+      line("Next discovery", w.blocks + " breaks", "barrow gold") +
+        mini(
+          "Mine by hand or let your drills dig. Every find waits for you to explore it.",
+        ) +
+        btn(
+          "livingTab:1",
+          "View finds • " + w.found.filter(Boolean).length + "/5",
+          "wide ghost",
+        ),
+      "box",
+    );
+  if (event)
+    body += text(
+      line(
+        icon(event[2]) + " " + event[0],
+        leftTime(w.seconds),
+        "barrow green",
+      ) +
+        bar(w.seconds, event[1]) +
+        text(event[3], "copy"),
+      "box",
+    );
+  else
+    body += text(
+      line(
+        "Next event",
+        s.total ? leftTime(w.next) : "Start mining",
+        "barrow green",
+      ) +
+        mini(
+          "Events start automatically while you play. They pause while away.",
+        ) +
+        btn("livingTab:2", "See all events", "wide ghost"),
+      "box",
+    );
+  return (
+    body +
+    line("Rare mineral chance", G.rareMultiplier(s) + "×", "box line") +
+    btn("go:Mine", "Return to mine", "wide ghost")
+  );
+}
+
 function mineUI() {
   let a = areas[s.region],
     b = G.band(s),
@@ -838,7 +1048,8 @@ function mineUI() {
         : "";
   paint(
     over,
-    (msg ? action("quick", msg, "hint") : "") +
+    livingBadge() +
+      (msg ? action("quick", msg, "hint") : "") +
       (s.chests.length
         ? action("chest", icon("chest"), "floatChest new", "Open Drift Chest")
         : "") +
@@ -906,7 +1117,9 @@ function mineUI() {
         : price("buy:" + i, q.res, q.cost, !q.reason);
     arr.push(row(it[3], txt, it[2], control));
   }
-  const quick = action("quick", icon("chest"), "end", "Activities and boosts");
+  const quick =
+    action("living", "Events", "eventsLink", "Discoveries and events") +
+    action("quick", icon("chest"), "end", "Activities and boosts");
   return (
     tabs(["Tools", "Drills", "Water"], tab, "tab", quick) +
     rows(arr) +
@@ -1512,7 +1725,7 @@ function fossilUI() {
       'Auto dig <div class="fill">' +
         bar(s.digTime, 900) +
         "</div>" +
-        clock(900 - s.digTime),
+        clock((900 - s.digTime) / (s.living.event === L.AWAKEN ? 5 : 1)),
       "meter",
     );
   if (tab === 1)
@@ -1745,7 +1958,10 @@ function showDialog() {
     t = G.tank(s),
     a = areas[G.band(s)];
   const pair = (n, v) => line(n, text(v, "green"), "line box");
-  if (modal === "welcome") {
+  if (modal === "living") {
+    h = "Living water";
+    body = livingUI();
+  } else if (modal === "welcome") {
     const old = s.total > 0;
     h = old ? "Water & pressure" : "Bring back the spring";
     body =
@@ -1877,19 +2093,29 @@ function showDialog() {
   } else if (modal === "settings") {
     h = "Aquifer";
     body =
-      caption("Water Miner • 0.3 • Local save") +
+      caption("Water Miner • 0.4 • Local save") +
       btn("welcome", "Replay onboarding", "wide mint") +
       btn("goals", "Goals, medals & tips", "wide ghost") +
-      ["sound", "motion", "haptic", "autoHold", "awayBoost"]
+      btn("living", "Discoveries & events", "wide ghost") +
+      line(
+        "Sound",
+        text(
+          btn("soundTest", "Test", "ghost") + toggler("toggle:sound", s.sound),
+          "center",
+        ),
+        "box line",
+      ) +
+      (window.AudioContext || window.webkitAudioContext
+        ? line(
+            "Use audio clips",
+            toggler("toggle:clips", !!s.clips),
+            "box line",
+          ) + mini("If you hear nothing, try clips and tap Test.")
+        : "") +
+      ["motion", "haptic", "autoHold", "awayBoost"]
         .map((k, j) =>
           pair(
-            [
-              "Sound",
-              "Motion",
-              "Vibration",
-              "Tap to keep mining",
-              "Use boosts away",
-            ][j],
+            ["Motion", "Vibration", "Tap to keep mining", "Use boosts away"][j],
             toggler("toggle:" + k, s[k]),
           ),
         )
@@ -2148,9 +2374,9 @@ function notifyHit(e) {
       120,
     );
   if (e.manual && !e.cascade) {
-    tone(e.broken ? 184 : 108, 0.075, 0.035, "triangle");
+    tone(e.broken ? 395 : 285, 0.1, 0.058, "triangle", e.broken ? 170 : 125);
     if (s.haptic && navigator.vibrate && e.crit) navigator.vibrate(15);
-  } else if (page === "Mine" && e.broken) tone(125, 0.045, 0.012, "triangle");
+  } else if (page === "Mine" && e.broken) tone(265, 0.065, 0.018, "triangle");
   if (e.litres && page === "Mine" && !e.cascade)
     setTimeout(() => tone(495, 0.11, 0.029, "sine", 825), 160);
   if (
@@ -2179,6 +2405,15 @@ function notifyHit(e) {
     toast("Depth " + s.depth, 900);
     chime();
   }
+  if (e.prize) {
+    chime();
+    toast(
+      e.prize === 6
+        ? "Vault opened! +6 gems • +2 fragments"
+        : "+1 gem • " + s.living.marks.length + " left",
+      1200,
+    );
+  }
   if (e.broken) on();
 }
 let aiming = false;
@@ -2197,9 +2432,18 @@ function tap(i) {
     stop();
     return;
   }
-  if (time() < nextPick) return;
+  if (
+    time() < nextPick &&
+    !(s.living.site === L.VAULT && s.living.marks.includes(i))
+  )
+    return;
   const rock = s.tiles[i];
+  const pending = s.living.pending;
   G.strike(s, i, true, notifyHit);
+  if (pending < 0 && s.living.pending >= 0) {
+    chime();
+    toast("Discovery! " + L.sites[s.living.pending][0] + " • Tap Events", 3200);
+  }
   nextPick = time() + 600 / (1 + G.comboSpeed(s) / 100);
   if (rock !== s.tiles[i] && (held >= 0 || autopick) && !G.atGate(s)) {
     let best = -1,
@@ -2232,7 +2476,29 @@ function locate(e) {
     : Math.max(0, Math.min(5, Math.floor(y / 22))) * 8 +
         Math.max(0, Math.min(7, Math.floor(x / 22)));
 }
+// Only the mining surface owns a hold. Menus can still scroll and save codes
+// keep native text selection. The pick itself uses Pointer Events.
+for (const name of [
+  "touchstart",
+  "touchmove",
+  "contextmenu",
+  "selectstart",
+  "dragstart",
+]) {
+  canvas.addEventListener(
+    name,
+    (e) => {
+      if (e.cancelable) e.preventDefault();
+    },
+    { passive: false },
+  );
+}
+document.addEventListener("touchend", enableAudio, {
+  capture: true,
+  passive: true,
+});
 canvas.onpointerdown = (e) => {
+  if (e.cancelable) e.preventDefault();
   if (!e.isPrimary) return;
   enableAudio();
   const i = locate(e);
@@ -2268,6 +2534,7 @@ canvas.onpointerup = (e) => {
 canvas.onpointercancel = () => stop();
 canvas.onkeydown = (e) => {
   if (e.key === " " || e.key === "Enter") {
+    enableAudio();
     e.preventDefault();
     held = keyboard;
     tap(held);
@@ -2405,7 +2672,50 @@ function run(str) {
               : 0;
       panel.scrollTop = 0;
       break;
+    case "living":
+      livingTab = 0;
+      pop("living");
+      break;
+    case "livingTab":
+      livingTab = i;
+      dialog.scrollTop = 0;
+      break;
+    case "explore": {
+      const id = s.living.pending,
+        complete = L.collection(s);
+      if (!L.explore(s, G.random)) return;
+      go("Mine");
+      chime();
+      toast(
+        (id === L.RUINS
+          ? "+3 fragments • +1 sample"
+          : id === L.CAVERN
+            ? "Mine the violet crystals"
+            : id === L.VAULT
+              ? "Tap all six gold seals"
+              : L.sites[id][0] + " is flowing!") +
+          (!complete && L.collection(s) ? " • +5% water forever" : ""),
+        2800,
+      );
+      break;
+    }
+    case "soundTest":
+      testSound();
+      break;
     case "toggle":
+      if (arg === "clips") {
+        mute();
+        s.clips = !s.clips;
+        if (s.sound) testSound();
+        break;
+      }
+      if (arg === "sound") {
+        if (s.sound) {
+          s.sound = false;
+          mute();
+        } else testSound();
+        break;
+      }
       if (arg === "tips") {
         s.journal.tips = !s.journal.tips;
         break;
@@ -2738,7 +3048,7 @@ function run(str) {
   }
 }
 function parseSave(data) {
-  const v = J.migrate(JSON.parse(data)),
+  const v = L.migrate(J.migrate(JSON.parse(data))),
     base = G.fresh();
   if (
     !v ||
@@ -2760,7 +3070,7 @@ function parseSave(data) {
       );
     return typeof x === "boolean";
   }
-  if (!valid(v)) throw Error();
+  if (!valid(v) || !L.valid(v.living)) throw Error();
   for (let k of Object.keys(base))
     if (
       !(k in v) ||
@@ -2872,6 +3182,7 @@ function pause() {
 function wake() {
   if (!hidden) return;
   hidden = false;
+  if (sfx) enableAudio();
   resume();
   frameTime = time();
 }
@@ -2918,7 +3229,36 @@ function frame(now) {
   if (page === "Mine" && !dialog.open && held >= 0 && now >= nextPick)
     tap(held);
   while (carry >= 0.1) {
-    G.step(s, 0.1, page === "Mine" ? notifyHit : null, false, held);
+    const w = s.living,
+      oldEvent = w.event,
+      oldFind = w.pending,
+      oldSite = w.site;
+    G.step(
+      s,
+      0.1,
+      page === "Mine" ? notifyHit : null,
+      false,
+      held,
+      page === "Mine" && !dialog.open,
+    );
+    if (w.event !== oldEvent && w.event >= 0) {
+      on();
+      chime();
+      toast(L.events[w.event][0] + " • " + L.events[w.event][3], 3600);
+    } else if (w.pending >= 0 && oldFind < 0) {
+      on();
+      chime();
+      toast("Discovery! " + L.sites[w.pending][0] + " • Tap Events", 3100);
+    } else if (oldSite >= 0 && w.site < 0) {
+      on();
+      if (
+        oldSite === L.VAULT &&
+        w.remaining === 0 &&
+        w.marks.length === 0 &&
+        noticeTime < time()
+      )
+        toast("Vault closed • Gems kept");
+    }
     carry -= 0.1;
   }
   if (seenTown < G.town(s)) {

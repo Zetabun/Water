@@ -1,3 +1,4 @@
+import * as L from "./living.js";
 import {
   drills,
   threshold,
@@ -5,7 +6,7 @@ import {
   irrigated,
   skeleton,
   comboSpeed,
-} from "./game.js?v=0.3.0";
+} from "./game.js?v=0.4.0";
 import { fmt, minerals } from "./data.js";
 const sheets = {};
 export function atlas(name) {
@@ -257,7 +258,10 @@ export function mineScreen(canvas) {
       });
     nums = nums.slice(-3);
   }
+  let previousFill = 0;
   function draw(s, time, open) {
+    const w = s.living;
+    const pulse = w.pending >= 0 || w.site >= 0 || w.event >= 0;
     let dt = Math.min(0.04, (time - last) / 1000);
     last = time;
     const anim = s.motion ? time / 1000 : 0;
@@ -468,7 +472,7 @@ export function mineScreen(canvas) {
         }),
       );
     }
-    if (s.journal.combo >= 2) {
+    if (s.journal.combo >= 2 && !pulse) {
       rect(c, 66, 5, 92, 17, "#160d26ef");
       label(
         c,
@@ -495,6 +499,13 @@ export function mineScreen(canvas) {
         : fill < threshold(s)
           ? 140 - (fill - 0.5) * 48
           : 118 - (fill - threshold(s)) * 20;
+    if (s.motion && Math.abs(fill - previousFill) > 0.03) {
+      const impulse =
+        Math.sign(previousFill - fill) *
+        Math.min(4, Math.abs(fill - previousFill) * 15);
+      for (let i = 1; i < 56; i++) vel[i] += impulse * Math.cos(i * 0.24);
+    }
+    previousFill = fill;
     waterY += s.motion ? (goal - waterY) * Math.min(1, dt * 7) : goal - waterY;
     for (let i = 1; i < 56; i++)
       vel[i] +=
@@ -511,7 +522,15 @@ export function mineScreen(canvas) {
           Math.sin(x * 0.15 - anim * 2) * 0.7,
       );
       if (s.water <= 0 && waterY > 181) continue;
-      rect(c, x, base, 2, 190 - base, "#0079b5a3");
+      const high = fill >= 0.75;
+      rect(c, x, base, 2, 190 - base, high ? "#047db6b5" : "#0079b59c");
+      if (high) {
+        const shaft = (x + Math.floor(anim * 5)) % 41;
+        if (shaft < 9)
+          rect(c, x, base + 2, 2, Math.min(27, 189 - base), "#63f1fd1c");
+      }
+      if ((x + Math.floor(anim * 8)) % 21 < 5)
+        rect(c, x, base + 1, 2, 1, "#dcffff");
       if (base < 164) rect(c, x, base, 2, 164 - base, "#137eac4a");
       rect(c, x, base, 2, 1.65, aqua);
       if ((x + Math.floor(anim * 6)) % 13 < 2)
@@ -535,6 +554,97 @@ export function mineScreen(canvas) {
         if (s.shells[i] > 1) label(c, "2", x + 16, y + 18, yellow, 7);
       } else if (s.soak[i] && (s.u.sluice || s.exhibits[1]))
         rect(c, x + 2, y + 18, (16 * s.soak[i]) / (6 - s.u.jets), 1, aqua);
+    }
+    if (pulse && s.journal.combo >= 2) {
+      const x = 6;
+      rect(c, x, 30, 16, 13, ink);
+      label(c, "×" + s.journal.combo, 23, 39, yellow, 7);
+      rect(c, x, 41, (16 * s.journal.streak) / 4, 1, aqua);
+    }
+    // Side channels feed the same moving waterline the droplets collide with.
+    if (w.site === L.SPRING || w.site === L.RIVER) {
+      for (const side of [0, 1]) {
+        const width = w.site === L.RIVER ? 12 : 6,
+          x = side ? 211 - width : 13;
+        rect(c, x - 2, 38, width + 4, 5, "#596a96");
+        rect(c, x, 43, width, waterY - 43, "#169cef");
+        for (let line = 0; line < width; line += 2) {
+          const dy = (line * 23 + anim * 112) % (waterY - 45);
+          rect(
+            c,
+            x + line,
+            43 + dy,
+            2,
+            Math.min(waterY - 43 - dy, 11),
+            line % 4 ? "#b5ffff" : "#4bdafb",
+          );
+        }
+        for (let k = 0; k < 8; k++) {
+          const f = (anim * 2 + k * 0.16) % 1;
+          rect(
+            c,
+            x + width / 2 + (k % 2 ? 1 : -1) * f * (4 + k),
+            waterY - 26 * f * (1 - f),
+            2,
+            2,
+            "#d8ffff",
+          );
+        }
+      }
+    }
+    if (w.event === L.RAIN || w.event === L.GEMFALL) {
+      const rain = w.event === L.RAIN;
+      for (let i = 0; i < (rain ? 35 : 8); i++) {
+        const dy = (anim * (rain ? 102 : 48) + i * 37) % waterY;
+        const x = (i * 79 + Math.floor(dy * 0.14)) % 222;
+        if (rain) rect(c, x, dy, 1, 6, "#80f4ffaa");
+        else {
+          rect(c, x - 2, dy - 1, 5, 3, "#d26bf6");
+          rect(c, x - 1, dy - 2, 3, 5, "#bf44d5");
+          rect(c, x - 1, dy - 2, 2, 2, "#fff3fa");
+        }
+        if (dy > waterY - 6) rect(c, x - 2, waterY - 1, 6, 1, "white");
+      }
+    }
+    if (w.event >= 0) {
+      const tint = [
+        "#e88bff",
+        yellow,
+        "#81d5ff",
+        "#ff863a",
+        "#f4c69d",
+        "#fc9ef7",
+        aqua,
+      ][w.event];
+      for (let i = 0; i < 14; i++) {
+        const x = (i * 43 + anim * 15) % 224,
+          y = waterY + ((i * 17 + anim * 6) % Math.max(2, 188 - waterY));
+        if (fill > 0) rect(c, x, y, 3, 1, tint);
+      }
+    }
+    // Keep vault and crystal targets readable through a flooded row.
+    for (const i of w.marks) {
+      const [x, y] = pos(i),
+        gold = w.site === L.VAULT;
+      const color = gold ? "#ffda4b" : "#d786ff";
+      c.strokeStyle = color;
+      c.lineWidth = 1;
+      c.strokeRect(x + 0.5, y + 0.5, 19, 19);
+      rect(c, x + 3, y + 3, 14, 14, "#160f26e8");
+      if (gold) {
+        rect(c, x + 7, y + 4, 6, 6, "#ffda4b");
+        rect(c, x + 9, y + 6, 2, 4, ink);
+        rect(c, x + 5, y + 8, 10, 7, "#ec8428");
+        rect(c, x + 5, y + 8, 10, 3, yellow);
+        rect(c, x + 9, y + 10, 2, 4, ink);
+      } else {
+        for (let j = -5; j <= 5; j++) {
+          const h = 6 - Math.abs(j);
+          rect(c, x + 10 + j, y + 10 - h, 1, h * 2, j < 0 ? color : "#9f4dd7");
+        }
+        rect(c, x + 8, y + 7, 2, 4, "#fff");
+      }
+      if (Math.sin(anim * 6 + i) > 0) rect(c, x + 2, y, 5, 2, "#fff");
     }
     beads = beads.filter((d) => {
       if (time < d.t) return true;

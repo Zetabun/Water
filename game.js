@@ -1,3 +1,4 @@
+import * as L from "./living.js";
 import {
   areas,
   health,
@@ -64,6 +65,7 @@ export function setActive(s, j) {
 }
 export const bonus = (s) =>
   1 +
+  (L.collection(s) ? 0.05 : 0) +
   s.journal.flow * 0.005 +
   s.journal.collections * 0.01 +
   (s.equip.length >= 2 && s.found.length >= 3
@@ -84,6 +86,7 @@ export const reservoir = (s) =>
       ? 1.1
       : 1;
 export const drillRate = (s) =>
+  (s.living.event === L.DRIVE ? 2 : 1) *
   reservoir(s) *
   (1 + s.journal.speed * 0.005) *
   (1 +
@@ -95,11 +98,15 @@ export const drillRate = (s) =>
     (s.power > 0 ? 0.25 : 0));
 export const random = (s) =>
   (s.seed = (Math.imul(s.seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+// Shift only the common-rock share so extra rare spawns don't starve ore.
+export const rareMultiplier = (s) =>
+  (s.water >= s.cap * 0.75 ? 1.5 : 1) * (s.living.event === L.SURGE ? 6 : 1);
 function rock(s, i) {
   let b = s.region,
     n = random(s) * 100,
     kind = 0;
   const rates = shares[b] || shares[1];
+  if (n < rates[4] * (rareMultiplier(s) - 1)) kind = 4;
   while (kind < 4 && n >= rates[kind]) n -= rates[kind++];
   if (
     (s.lab[1] >= 4 || has(s, 4, 1)) &&
@@ -113,7 +120,9 @@ function rock(s, i) {
     random(s) < 0.24
       ? Math.max(1, Math.floor(areas[b][8] * (random(s) < 0.16 ? 0.45 : 0.11)))
       : 0;
-  const golden = s.total >= 12 && (s.total === 12 || random(s) < 0.012);
+  const golden =
+    s.total >= 12 &&
+    (s.total === 12 || random(s) < (s.living.event === L.GOLD ? 0.22 : 0.012));
   return { kind, hp, max: hp, water, golden };
 }
 export function grid(s) {
@@ -271,6 +280,7 @@ export function fresh(seed = Date.now()) {
   };
   resetMine(s);
   migrate(s);
+  L.migrate(s);
   grid(s);
   return s;
 }
@@ -543,6 +553,13 @@ export function strike(s, i, manual = false, emit, damage = 0, cascade = 0) {
     hit += Math.floor(j.carry / 200);
     j.carry %= 200;
   }
+  if (
+    manual &&
+    !damage &&
+    s.living.site === L.VAULT &&
+    s.living.marks.includes(i)
+  )
+    hit = Math.max(t.hp, hit);
   t.hp -= hit;
   if (
     !damage &&
@@ -570,6 +587,8 @@ export function strike(s, i, manual = false, emit, damage = 0, cascade = 0) {
   }
   if (t.water) j.wet++;
   if (sub) j.submerged++;
+  const prize = !cascade ? L.uncover(s, i, manual) : 0;
+  L.discover(s, random);
   const golden = !!t.golden,
     geode =
       t.geode && !s.tiles.some((tile, index) => index !== i && tile.geode);
@@ -601,7 +620,7 @@ export function strike(s, i, manual = false, emit, damage = 0, cascade = 0) {
   }
   if (k === 4) {
     if (s.total % 2 === 0) s.gems++;
-    if (random(s) < 0.12) s.fragments++;
+    if (s.living.event === L.AWAKEN || random(s) < 0.12) s.fragments++;
   }
   let ore = k === 2 && b ? 1 : 0;
   let litres = t.water;
@@ -641,6 +660,7 @@ export function strike(s, i, manual = false, emit, damage = 0, cascade = 0) {
     if (s.breeds[0] >= 3 && s.total % 10 === 0) litres += 2;
   }
   litres *=
+    (s.living.event === L.RAIN ? 3 : 1) *
     (j.bonusTime > 0 ? 2 : 1) *
     bonus(s) *
     (sub ? 1.5 : 1) *
@@ -695,6 +715,7 @@ export function strike(s, i, manual = false, emit, damage = 0, cascade = 0) {
     ore,
     litres,
     broken: true,
+    prize,
     stone,
     golden,
     geode,
@@ -726,7 +747,8 @@ export function sail(s, r) {
   s.sailing = true;
 }
 export const boatSpeed = (s) =>
-  1 + (s.parts >= 2 ? 0.2 : 0) + relic(s, 7) * 0.2;
+  (s.living.event === L.CURRENT ? 3 : 1) *
+  (1 + (s.parts >= 2 ? 0.2 : 0) + relic(s, 7) * 0.2);
 export function steer(s) {
   if (
     !s.sailing ||
@@ -748,16 +770,17 @@ export function arrive(s) {
   s.boat = 0;
   s.buoys = 0;
   s.trips++;
-  s.notes += routes[s.route][2] * (s.parts >= 3 ? 2 : 1);
+  const haul = s.living.event === L.CURRENT ? 2 : 1;
+  s.notes += haul * routes[s.route][2] * (s.parts >= 3 ? 2 : 1);
   s.charts = Math.min(6, s.charts + 1);
   if (s.route === 1) {
-    s.salvage += s.parts >= 4 ? 2 : 1;
+    s.salvage += haul * (s.parts >= 4 ? 2 : 1);
     if (s.salvage >= 3) {
       s.salvage -= 3;
       s.fragments++;
     }
   }
-  if (s.route === 2) s.samples++;
+  if (s.route === 2) s.samples += haul;
   if (!s.autoBoat) s.sailing = false;
 }
 export function irrigated(s) {
@@ -910,7 +933,23 @@ function funded(s) {
     );
   });
 }
-export function step(s, dt, emit, away = false, avoid = -1) {
+export function step(s, dt, emit, away = false, avoid = -1, onBoard = true) {
+  if (away) {
+    // Active finds wait for the player. Automatic production cannot spend them
+    // or duplicate temporary event bonuses while simulating an absence.
+    const w = s.living;
+    s.living = { ...w, event: -1, site: -1, marks: [], pending: 0 };
+    try {
+      simulate(s, dt, emit, true, avoid);
+    } finally {
+      s.living = w;
+    }
+  } else {
+    simulate(s, dt, emit, false, avoid);
+    L.tick(s, dt, random, addWater, onBoard);
+  }
+}
+function simulate(s, dt, emit, away, avoid) {
   let t = town(s);
   const j = s.journal;
   j.streak = Math.max(0, j.streak - dt);
@@ -951,7 +990,7 @@ export function step(s, dt, emit, away = false, avoid = -1) {
     }
   }
   if (s.record >= 50 && t >= 3) {
-    s.digTime += dt;
+    s.digTime += dt * (s.living.event === L.AWAKEN ? 5 : 1);
     if (s.digTime >= 900) finishSlab(s);
     if (has(s, 2, 1)) {
       s.atlas += dt;
@@ -1059,7 +1098,13 @@ export function offline(s, seconds) {
   s.journal.combo = 0;
   s.journal.streak = 0;
   if (!s.awayBoost) s.timed = -1;
-  for (let j = 0; j < span; j++) step(s, 1, null, true);
+  const w = s.living;
+  s.living = { ...w, event: -1, site: -1, marks: [], pending: 0 };
+  try {
+    for (let j = 0; j < span; j++) simulate(s, 1, null, true, -1);
+  } finally {
+    s.living = w;
+  }
   s.timed = hold;
   s.journal.bonusTime = waterTime;
   s.rested = Math.min(3600, s.rested + (seconds - span) * 0.1);

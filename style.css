@@ -1069,3 +1069,59 @@ textarea {
     min-height: 11cqw;
   }
 }
+#stage,
+#stage * {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+#mine {
+  touch-action: none;
+}
+#sheet textarea {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+.pulse {
+  position: absolute;
+  top: 1%;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 14%;
+  min-width: 51%;
+  max-width: 79%;
+  background: #140d28f5;
+  border: 1px solid #638bbc;
+  font-size: 3.9cqw;
+  padding: 0 2cqw;
+  line-height: 1.1;
+  white-space: nowrap;
+  box-shadow: 0 2px 0 #0b0718;
+}
+.pulse:active {
+  transform: translate(-50%, 1px);
+}
+.tabs .eventsLink {
+  color: #84deff;
+  min-width: 0;
+}
+#panel .tabs:has(.eventsLink) {
+  gap: 1.2cqw;
+  justify-content: space-between;
+}
+.findCard {
+  background: linear-gradient(110deg, #352445, #1d1935);
+}
+#sheet .findCard {
+  border: 2px solid #e4b862;
+  margin: 2cqw 0;
+}
+#sheet .findCard .sprite {
+  width: 7cqw;
+}
+#toast {
+  top: 6.2%;
+  max-width: 94cqw;
+}

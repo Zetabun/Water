@@ -2,6 +2,18 @@
 
 Mine the rock face, catch water in the shaft and bring a valley back to life. Aquifer is a portrait browser game. Open the play link on a phone or use a mouse on desktop.
 
+## Update 0.4 — Living water
+
+Open **Events** beside the Water shop tab to see active effects and your discovery journal. The first find waits after 18 breaks in this update, including on existing saves. After that, discoveries take 80–160 more breaks each. Open a find when ready. Each type appears once before repeats, and exploring all five permanently adds 5% to mining water yield.
+
+- An Ancient Spring delivers 30% of a tank over one minute. An Underground River delivers a tankful over ten seconds. Overflow uses the regular pipes.
+- Crystal Caverns add six gem targets. Buried Ruins yield three fragments and a sample.
+- In a Treasure Vault, tap six gold seals in 30 seconds. Keep each gem even if the timer runs out. Discovery timers only run on the mining screen with menus closed.
+
+Your first event starts after 75 seconds of active play following your first break. The seven possible events include Crystal Surge, Gold Rush, Monsoon, Overdrive, Ancient Awakening, Gemfall and Lucky Current. Subsequent starts are 5–12 minutes apart. Timers and special payouts pause while away. At 75% tank capacity, rare minerals are 50% more likely to appear in new rocks.
+
+For sound, tap **Settings → Sound → Test**. If needed, enable **Use audio clips** and test again. Browsers without Web Audio use clips automatically. Rebuild these files with `node tools/sounds.js`. On touchscreens hold or slide directly on the mine to pick rocks. **Tap to keep mining** is also available in Settings.
+
 ## Update 0.3 — Mining and guided progression
 
 Old saves upgrade in place. Open **Settings → Replay onboarding** at any time. Tap the water meter to see what you gain by filling the shaft. **Release** shows the effect on drill speed, submerged rows, shells and the surface before you commit.
