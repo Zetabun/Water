@@ -1,4 +1,11 @@
-import { drills, threshold, wet, irrigated, skeleton } from "./game.js";
+import {
+  drills,
+  threshold,
+  wet,
+  irrigated,
+  skeleton,
+  comboSpeed,
+} from "./game.js?v=0.3.0";
 import { fmt, minerals } from "./data.js";
 const sheets = {};
 export function atlas(name) {
@@ -141,15 +148,62 @@ export function mineScreen(canvas) {
     last = 0,
     waterY = 180,
     selected = -1,
-    arm = [65, 65, 100, 100],
-    offset = Date.now();
+    arm = [65, 65, 100, 100];
   const wave = new Float32Array(57),
     vel = new Float32Array(57);
   function impact(e, s) {
     const [left, top] = pos(e.i),
       x = left + 10,
       y = top + 9;
-    let time = performance.now();
+    let time = performance.now() + (s.motion ? (e.cascade || 0) * 72 : 0);
+    if (
+      e.broken &&
+      s.motion &&
+      window.matchMedia("(prefers-reduced-motion: no-preference)").matches
+    ) {
+      const stage = canvas.getBoundingClientRect();
+      const targets = [
+        0,
+        ...(e.ore && s.region ? [1] : []),
+        ...(e.golden || e.geode ? [3] : []),
+      ];
+      for (const idx of targets) {
+        const dest = document
+          .querySelectorAll("#hud .resource")
+          [idx].getBoundingClientRect();
+        const img = document.createElement("span");
+        img.className = "flying";
+        img.innerHTML = icon(["stone", "copper", "steel", "gems"][idx]);
+        const left = stage.left + (x * stage.width) / 224,
+          top = stage.top + (y * stage.height) / 190;
+        img.style.left = left + "px";
+        img.style.top = top + "px";
+        document.body.append(img);
+        const dx = dest.left + dest.width * 0.25 - left,
+          dy = dest.top + dest.height * 0.5 - top;
+        const anim = img.animate(
+          [
+            { transform: "translate(-50%,-50%) scale(.25)", opacity: 0 },
+            {
+              transform: "translate(" + (dx * 0.08 + 12) + "px,-24px)",
+              opacity: 1,
+              offset: 0.3,
+            },
+            {
+              transform: "translate(" + dx + "px," + dy + "px) scale(.5)",
+              opacity: 0.25,
+            },
+          ],
+          {
+            duration: 510,
+            delay: (e.cascade || 0) * 72,
+            fill: "both",
+            easing: "ease-in",
+          },
+        );
+        anim.onfinish = () => img.remove();
+      }
+    }
     marks[e.i] = [time, e.broken];
     if (s.motion) {
       for (let k = 0; k < (e.broken ? 6 : 2); k++)
@@ -164,16 +218,17 @@ export function mineScreen(canvas) {
       if (e.litres > 0 || e.sub)
         for (
           let k = 0;
-          k < (e.sub ? 4 : Math.min(11, Math.ceil(e.litres) + 1));
+          k <
+          (e.burst ? 23 : e.sub ? 4 : Math.min(11, Math.ceil(e.litres) + 1));
           k++
         ) {
           beads.push({
             x,
             y,
-            b: e.sub,
-            v: 0,
-            dx: Math.random() * 18 - 9,
-            t: time + k * 32,
+            b: e.sub && !e.burst,
+            v: e.burst ? -65 - Math.random() * 95 : 0,
+            dx: (Math.random() - 0.5) * (e.burst ? 162 : 18),
+            t: time + k * (e.burst ? 9 : 32),
           });
         }
       beads = beads.slice(-30);
@@ -184,15 +239,20 @@ export function mineScreen(canvas) {
         x,
         y: y - 5,
         t: time,
-        str: e.broken
-          ? e.ore
-            ? "+" + e.ore + " ore"
-            : e.litres
-              ? "+" + fmt(e.litres) + " L"
-              : s.lab[1]
-                ? minerals[s.region * 5 + e.kind]
-                : "+1"
-          : (e.crit ? "Crit " : "") + e.hit,
+        crit: e.crit,
+        str: e.geode
+          ? "+3 gems"
+          : e.golden
+            ? "+5 stone"
+            : e.broken
+              ? e.ore
+                ? "+" + e.ore + " ore"
+                : e.litres
+                  ? "+" + fmt(e.litres) + " L"
+                  : s.lab[1]
+                    ? minerals[s.region * 5 + e.kind]
+                    : "+" + e.stone
+              : (e.crit ? "Crit " : "") + e.hit,
         color: e.crit ? yellow : e.litres ? aqua : "#fff5d9",
       });
     nums = nums.slice(-3);
@@ -223,7 +283,7 @@ export function mineScreen(canvas) {
         k = t.kind;
       const stamp = marks[i],
         age = stamp ? time - stamp[0] : 1e4;
-      if (age < 95 && s.motion) {
+      if (age >= 0 && age < 95 && s.motion) {
         if (stamp[1]) return;
         y++;
       }
@@ -281,6 +341,33 @@ export function mineScreen(canvas) {
           aqua,
           1.5,
         );
+      if (t.golden || t.geode) {
+        const gold = t.golden,
+          edge = gold ? "#f48b28" : "#8e5afb",
+          shine = gold ? "#ffec59" : "#efa9ff";
+        rect(c, x + 1, y + 1, 18, 18, gold ? "#73422c" : "#432974");
+        for (let [dx, dy, w, h] of [
+          [3, 8, 5, 7],
+          [8, 3, 5, 13],
+          [13, 6, 4, 8],
+        ]) {
+          rect(c, x + dx, y + dy, w, h, edge);
+          rect(c, x + dx + 1, y + dy - 1, w - 2, h - 1, shine);
+          rect(c, x + dx + 1, y + dy, 1, 3, "#fff");
+        }
+        if (t.geode)
+          for (const [idx, dx, dy, w, h] of [
+            [i - 8, 7, -2, 6, 4],
+            [i - 1, -2, 7, 4, 6],
+          ])
+            if (s.tiles[idx]?.geode && Math.abs((idx % 8) - (i % 8)) <= 1)
+              rect(c, x + dx, y + dy, w, h, edge);
+        if (t.water) rect(c, x + 1, y + 17, 17, 2, aqua);
+        if (Math.floor(anim * 4) % 3 !== 2) {
+          rect(c, x + 12, y + 3, 7, 1, "#fff");
+          rect(c, x + 15, y, 1, 7, "#fff");
+        }
+      }
       if (t.hp < t.max) {
         path(
           c,
@@ -312,7 +399,7 @@ export function mineScreen(canvas) {
         i === selected ||
         s.pin === s.region * 5 + k ||
         (s.u.prospect && k === 2) ||
-        (!s.total && i === 19) ||
+        (!s.total && s.journal.tips && i === 19) ||
         (s.charts >= 6 && s.total % 40 < 4 && t.water >= 6)
       ) {
         c.strokeStyle = i === selected ? "white" : yellow;
@@ -350,6 +437,49 @@ export function mineScreen(canvas) {
       }
       c.restore();
     }
+    if (!s.total && s.journal.tips && selected < 0) {
+      const px = 102,
+        py = 86 + Math.round(Math.sin(anim * 6) * 2);
+      const hand = [
+        "..XX........",
+        ".XWWX.......",
+        ".XWWX.......",
+        ".XWWXXXX....",
+        ".XWWXWWXXX..",
+        ".XWWWWWWWWX.",
+        "XXWWWWWWWWWX",
+        "XWWWWWWWWWWX",
+        ".XWWWWWWWWWX",
+        "..XWWWWWWWX.",
+        "...XWWWWWWX.",
+        "....XXXXXX..",
+      ];
+      hand.forEach((r, y) =>
+        [...r].forEach((a, x) => {
+          if (a !== ".")
+            rect(
+              c,
+              px + x * 1.5,
+              py + y * 1.5,
+              2,
+              2,
+              a === "W" ? "#fff6d8" : "#170e2a",
+            );
+        }),
+      );
+    }
+    if (s.journal.combo >= 2) {
+      rect(c, 66, 5, 92, 17, "#160d26ef");
+      label(
+        c,
+        "×" + s.journal.combo + "  Pick +" + comboSpeed(s) + "%",
+        112,
+        15,
+        yellow,
+        8,
+      );
+      rect(c, 69, 18, (86 * s.journal.streak) / 4, 2, aqua);
+    }
     if (selected >= 0) {
       const [x, y] = pos(selected),
         t = s.tiles[selected];
@@ -380,6 +510,7 @@ export function mineScreen(canvas) {
           Math.sin(x * 0.28 + anim * 4) * 0.85 +
           Math.sin(x * 0.15 - anim * 2) * 0.7,
       );
+      if (s.water <= 0 && waterY > 181) continue;
       rect(c, x, base, 2, 190 - base, "#0079b5a3");
       if (base < 164) rect(c, x, base, 2, 164 - base, "#137eac4a");
       rect(c, x, base, 2, 1.65, aqua);
@@ -389,7 +520,7 @@ export function mineScreen(canvas) {
     for (let i = 0; i < 14; i++) {
       let x = (i * 77 + anim * 5) % 228,
         y = 165 + ((i * 7) % 24);
-      if (y > waterY + 2) rect(c, x, y, 6 + (i % 9), 1, "#53cbf5");
+      if (s.water && y > waterY + 2) rect(c, x, y, 6 + (i % 9), 1, "#53cbf5");
     }
     for (let i = 0; i < 16; i++) {
       const [x, y] = pos(i + 32);
@@ -427,13 +558,22 @@ export function mineScreen(canvas) {
       return true;
     });
     fx = fx.filter((o) => {
+      if (time < o.t) return true;
       let a = (time - o.t) / 1000;
       rect(c, o.x + a * o.vx, o.y + a * o.vy + 100 * a * a, 2, 2, o.col);
       return a < 0.38;
     });
     nums = nums.filter((o) => {
       let a = time - o.t;
-      label(c, o.str, o.x, o.y - (s.motion ? a * 0.02 : 0), o.color);
+      if (a < 0) return true;
+      label(
+        c,
+        (o.crit ? "Crit! " : "") + o.str,
+        o.x,
+        o.y - (s.motion ? a * 0.02 : 0),
+        o.color,
+        o.crit ? 11 : 9,
+      );
       return a < 600;
     });
     if (open) {

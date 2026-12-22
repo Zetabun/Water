@@ -2,6 +2,21 @@
 
 Mine the rock face, catch water in the shaft and bring a valley back to life. Aquifer is a portrait browser game. Open the play link on a phone or use a mouse on desktop.
 
+## Update 0.3 — Mining and guided progression
+
+Old saves upgrade in place. Open **Settings → Replay onboarding** at any time. Tap the water meter to see what you gain by filling the shaft. **Release** shows the effect on drill speed, submerged rows, shells and the surface before you commit.
+
+| Tank | Effect |
+| --- | --- |
+| 25% | Pressure speeds up drills by 10%. |
+| 50% | The bottom row floods. Water from submerged rocks increases by 50%. |
+| 75% | A second row floods. Equipping the Brass Float lowers this to 70%. |
+| 100% | Pressure bonus rises to 25%. Open a surveyed gate when its other requirements are met. |
+
+Break touching wet seams or matching ore by hand to chain up to five tiles. Keep breaking within four seconds for a pick speed bonus of up to 30%. Watch for gold, water bursts and giant purple geodes. Clear all four geode tiles for gems and a fragment.
+
+**Goals** tracks short tasks, valley restoration and mineral collections. Collect rewards and claim up to 200 medals for permanent damage, water and drill speed bonuses. **Goals → Tips** contains the reference guide and the guided tips toggle.
+
 ## Your first shaft
 
 1. Hold the glowing blue crack to mine. Slide across the board to change targets. With a keyboard, focus the mine, use the arrow keys and hold Space.

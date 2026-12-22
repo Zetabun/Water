@@ -39,8 +39,9 @@ test("first wet tile takes two hits, drill earns one introductory chest", () => 
   assert.equal(s.water, 3);
   assert.equal(s.stone, 1);
   for (let j = 0; j < 29; j++) breakRock(s);
+  const before = s.stone;
   assert.ok(G.buy(s, shop[1][0]));
-  assert.equal(s.stone, 0);
+  assert.equal(s.stone, before - 30);
   work(s, 80);
   assert.deepEqual(s.chests, [0]);
   assert.equal(G.take(s, 0), true);

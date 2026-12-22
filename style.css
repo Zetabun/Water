@@ -905,3 +905,167 @@ textarea {
   width: max-content;
   max-width: 96%;
 }
+/* Keep the water explanation and next objective visible above the shop. */
+.ribbon,
+.step {
+  display: flex;
+  align-items: center;
+  gap: 2cqw;
+}
+.ribbon {
+  background: #292041;
+  margin: 0 -2cqw;
+  padding: 0 2.4cqw;
+  border-block: 1px solid #52466a;
+  min-height: 12.5cqw;
+}
+.mission {
+  display: block;
+  text-align: left;
+  padding: 1.2cqw 0;
+}
+.mission strong {
+  display: block;
+  font-size: 4.25cqw;
+  font-weight: 500;
+  color: #ffdf63;
+}
+.mission small {
+  font-size: 3.65cqw;
+}
+.ledger {
+  font-size: 4.3cqw;
+  padding-left: 2.6cqw;
+  border-left: 2px solid #584a73;
+  min-height: 9.3cqw;
+}
+#title .progress {
+  margin-bottom: 1.35cqw;
+}
+#stage {
+  height: min(81cqw, 39cqh);
+}
+#meter .meter {
+  border-bottom: none;
+  padding-bottom: 0.4cqw;
+  min-height: 12.2cqw;
+}
+#meter .btn {
+  min-width: 22cqw;
+  font-size: 4cqw;
+  min-height: 10cqw;
+}
+.inlineInfo {
+  width: 6.7cqw;
+}
+.inlineInfo .sprite {
+  width: 100%;
+}
+#meter .barrow {
+  font-size: 4.05cqw;
+}
+#meter .inline {
+  padding-inline: 2cqw;
+}
+.waterBar {
+  background: #425076;
+  height: 2.1cqw;
+}
+.waterBar i {
+  background: #40deec;
+}
+.waterBar b {
+  display: block;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #140e2a;
+}
+.waterStatus {
+  padding: 1.2cqw 2.7cqw 1.65cqw;
+  color: #89dfff;
+  border-bottom: 2px solid var(--line);
+}
+.waterStatus .barrow {
+  font-size: 3.8cqw !important;
+}
+.waterStatus span:first-child {
+  color: var(--mint);
+}
+.step {
+  font-size: 4.05cqw;
+  padding: 2.7cqw 1.2cqw;
+  border-bottom: 1px solid #544c70;
+}
+.step > div:first-child {
+  width: 13cqw;
+}
+.step.met {
+  background: #1c3241;
+}
+.focusStep {
+  outline: 2px solid #fce55b;
+  outline-offset: -2px;
+  animation: glow 1.5s steps(4) infinite;
+}
+@keyframes glow {
+  50% {
+    outline-color: #6dfad2;
+    box-shadow: 0 0 9px #6dfad24f;
+  }
+}
+.flying {
+  display: block;
+  pointer-events: none;
+  position: fixed;
+  width: 19px;
+  z-index: 15;
+}
+.flying .sprite {
+  width: 100%;
+}
+.questTitle,
+.introLine {
+  font-size: 5cqw;
+  color: #ffdf63;
+  margin-top: 2cqw;
+}
+.quest .sub {
+  margin: 1.3cqw 0 2cqw;
+}
+.quest .gold {
+  font-size: 4.1cqw;
+}
+#sheet .introLine {
+  padding: 1.4cqw 2cqw 1cqw;
+}
+#dialogMessage:not(:empty) {
+  position: sticky;
+  bottom: 0;
+  background: var(--ink);
+  padding: 2cqw;
+  z-index: 3;
+}
+#toast {
+  top: 15%;
+  font-size: 4.05cqw;
+}
+@media (min-aspect-ratio: 53/100) {
+  #stage {
+    height: 37cqh;
+  }
+  .row {
+    min-height: 8.4cqh;
+    padding-block: 1.1cqw;
+  }
+  .ribbon {
+    min-height: 11cqw;
+  }
+  #meter .btn {
+    min-height: 9cqw;
+  }
+  #meter .meter {
+    min-height: 11cqw;
+  }
+}

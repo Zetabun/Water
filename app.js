@@ -1,3 +1,4 @@
+import * as J from "./journal.js";
 import {
   areas,
   shop,
@@ -23,8 +24,15 @@ import {
   iconFor,
   raw,
 } from "./data.js";
-import * as G from "./game.js";
-import { icon, crop, picture, atlas, mineScreen, activityArt } from "./art.js";
+import * as G from "./game.js?v=0.3.0";
+import {
+  icon,
+  crop,
+  picture,
+  atlas,
+  mineScreen,
+  activityArt,
+} from "./art.js?v=0.3.0";
 const $ = (q) => document.querySelector(q);
 const hud = $("#hud"),
   panel = $("#panel"),
@@ -168,6 +176,28 @@ function enableAudio() {
     if (sfx?.state === "suspended") sfx.resume();
   } catch {}
 }
+let noise;
+function crunch() {
+  if (!s.sound || sfx?.state !== "running") return;
+  if (!noise) {
+    noise = sfx.createBuffer(
+      1,
+      Math.ceil(sfx.sampleRate * 0.08),
+      sfx.sampleRate,
+    );
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++)
+      data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 3;
+  }
+  const a = sfx.createBufferSource(),
+    filter = sfx.createBiquadFilter(),
+    v = sfx.createGain();
+  a.buffer = noise;
+  filter.frequency.value = 1700;
+  v.gain.value = 0.1;
+  a.connect(filter).connect(v).connect(sfx.destination);
+  a.start();
+}
 function chime() {
   tone(530, 0.15, 0.023, "sine", 780);
   setTimeout(() => tone(920, 0.2, 0.032, "sine", 1250), 90);
@@ -183,6 +213,7 @@ function go(to) {
   aiming = false;
   notice = "";
   $("#toast").classList.remove("show");
+  if (modal === "welcome") s.journal.intro = false;
   if (dialog.open) dialog.close();
   modal = "";
   page = to;
@@ -203,6 +234,7 @@ function go(to) {
 }
 function pop(name) {
   stop();
+  if (modal === "welcome") s.journal.intro = false;
   modal = name;
   notice = "";
   sheet._html = null;
@@ -214,6 +246,7 @@ function pop(name) {
   on();
 }
 function close() {
+  if (modal === "welcome") s.journal.intro = false;
   modal = "";
   dialog.close();
   on();
@@ -255,6 +288,527 @@ function resources() {
       .join(""),
   );
 }
+function waterSteps() {
+  const high = G.threshold(s) * 100;
+  return [
+    [25, "Pressure spins drills 10% faster."],
+    [50, "The bottom row floods. Wet rocks there give 50% more water."],
+    [
+      high,
+      "A second row floods. Keep breaking submerged rocks to grow shells.",
+    ],
+    [100, "Drills run 25% faster. A full tank lets you open a surveyed gate."],
+  ];
+}
+const pct = (s) => Math.floor((100 * s.water) / s.cap);
+function nextWater() {
+  const high = G.threshold(s) * 100;
+  if (s.water === s.cap)
+    return s.record < 10
+      ? "Overflow saved for gate 10"
+      : s.powerOn && s.u.turbine
+        ? "Overflow → power & surface"
+        : "Overflow → surface";
+  if (pct(s) < 25) return "25% → faster drills";
+  if (pct(s) < 50) return "50% → flood bottom row";
+  if (pct(s) < high) return high + "% → flood row 2";
+  return "100% → +25% drills";
+}
+function waterGuide() {
+  const n = G.town(s),
+    rows = G.rowsUnder(s);
+  return (
+    text(
+      line(
+        icon("water") + " " + fmt(s.water) + " / " + fmt(s.cap) + " L",
+        pct(s) + "%",
+      ) +
+        waterBar() +
+        line(
+          "Drill speed +" + G.pressure(s) + "%",
+          rows + " flooded " + (rows === 1 ? "row" : "rows"),
+        ),
+      "box",
+    ) +
+    caption(
+      "Blue cracks fill the tank. Keep water here for pressure, or send it up to restore the valley.",
+    ) +
+    waterSteps()
+      .map(([p, msg]) =>
+        text(
+          text(p + "%", p <= pct(s) ? "green" : "gold") + text(msg, "fill"),
+          "step " + (p <= pct(s) ? "met" : ""),
+        ),
+      )
+      .join("") +
+    text(
+      icon("shell") +
+        " Break " +
+        (6 - s.u.jets) +
+        " rocks in the same underwater spot to grow a shell. Lower the water below it to collect ore.",
+      "copy",
+    ) +
+    (s.record < 10
+      ? note(
+          "Finish depth 10 with 100 L. The gate sends 60 L plus overflow to restart the spring. That powers a permanent drill.",
+        )
+      : note(
+          "Extra water " +
+            (s.u.turbine && s.powerOn
+              ? "charges the turbine first, then "
+              : "") +
+            "flows to the surface. " +
+            (n < 8
+              ? fmt(s.sent) +
+                " / " +
+                fmt(thresholds[n]) +
+                " L toward " +
+                towns[n] +
+                (s.sent >= thresholds[n] ? ". Open a deeper gate." : "")
+              : "All districts restored!"),
+        )) +
+    btn(
+      s.record < 10 ? "depth" : "release",
+      s.record < 10 ? "Check gate progress" : "Preview a release",
+      "wide mint",
+    ) +
+    btn("close", "Back", "wide ghost")
+  );
+}
+function waterBar() {
+  return text(
+    '<i style="width:' +
+      pct(s) +
+      '%"></i>' +
+      [25, 50, G.threshold(s) * 100]
+        .map((p) => '<b style="left:' + p + '%"></b>')
+        .join(""),
+    "progress waterBar",
+  );
+}
+function releasePreview() {
+  const lvl = Math.round(amount * s.cap),
+    { after, shells, ore, litres } = G.previewDrain(s, lvl);
+  const rows = G.rowsUnder;
+  const n = G.town(s),
+    next = G.town(after);
+  return (
+    caption(
+      "Choose how much water to KEEP. Send the rest to the surface for restoration and irrigation.",
+    ) +
+    text(
+      [0.7, 0.4, 0.1]
+        .map((x) =>
+          btn("amount:" + x, x * 100 + "%", amount === x ? "mint" : "ghost"),
+        )
+        .join(""),
+      "center copy",
+    ) +
+    [
+      ["Tank", fmt(s.water) + " → " + fmt(after.water) + " L"],
+      ["Drill speed", "+" + G.pressure(s) + "% → +" + G.pressure(after) + "%"],
+      ["Flooded rows", rows(s) + " → " + rows(after)],
+      ["Shells collected", shells],
+      ["Loot", "+" + ore + " " + labels[raw(s.region)]],
+      ["Sent to surface", "+" + fmt(litres) + " L"],
+    ]
+      .map(([a, b]) => line(a, b, "line box"))
+      .join("") +
+    (after.holdPressure > 0
+      ? mini(
+          "Check valve holds pressure for " +
+            Math.ceil(after.holdPressure) +
+            "s.",
+        )
+      : "") +
+    (next > n
+      ? note("Restores " + towns.slice(n, next).join(" and ") + "!")
+      : n < 8
+        ? caption(
+            towns[n] +
+              " • " +
+              fmt(after.sent) +
+              " / " +
+              fmt(thresholds[n]) +
+              " L",
+          )
+        : "") +
+    (litres > 0
+      ? (G.canGate(s)
+          ? note(
+              "Your gate is ready. Releasing now means you’ll need to refill first.",
+            ) + btn("depth", "Open gate instead", "wide ghost")
+          : "") + btn("drain", "Send " + fmt(litres) + " L", "mint wide")
+      : note("Choose a lower level or collect more water.")) +
+    btn("waterInfo", "How water works", "wide ghost")
+  );
+}
+let lesson = null;
+function coach() {
+  const j = s.journal;
+  if (!j.tips || dialog.open || page !== "Mine") {
+    lesson = null;
+    return;
+  }
+  if (lesson && lesson.until > time()) return;
+  lesson = null;
+  const high = G.threshold(s) * 100;
+  const hints = [
+    [
+      8,
+      s.stone >= 8 && !s.u.tip && !s.floods,
+      "Hardened tip ready",
+      "Tap 8 stone in Tools to hit harder",
+      "tab:0",
+    ],
+    [
+      9,
+      s.u.crank,
+      "Your drill works while away",
+      "Five drill breaks earn a Drift Chest",
+      "quick",
+    ],
+    [
+      4,
+      s.chests.length,
+      "Free Drift Chest!",
+      "Open it to choose your first reward",
+      "chest",
+    ],
+    [
+      5,
+      s.tiles.some((t) => t.geode),
+      "Giant geode!",
+      "Break all 4 purple crystals for loot",
+      "journal:2",
+    ],
+    [
+      6,
+      s.tiles.some((t) => t.golden),
+      "Golden rock!",
+      "Mine it for 5 extra stone and a gem",
+      "journal:2",
+    ],
+    [
+      7,
+      j.combo >= 5,
+      "Combo • faster pick",
+      "Break a rock every 4s to keep it",
+      "journal:2",
+    ],
+    [
+      10,
+      s.shells.some(Boolean),
+      "Shell ready",
+      s.record < 10
+        ? "Gate 10 harvests it for you"
+        : "Release below its row to collect loot",
+      s.record < 10 ? "depth" : "release",
+    ],
+  ];
+  const levels = [
+    [
+      25,
+      "Pressure • drills +10%",
+      "Keep at least " + fmt(s.cap / 4) + " L for faster drills",
+    ],
+    [50, "Bottom row flooded", "Wet rocks below give 50% more water"],
+    [
+      high,
+      "Second row flooded",
+      "Break " + (6 - s.u.jets) + " rocks in one wet spot for a shell",
+    ],
+    [
+      100,
+      "Full tank • drills +25%",
+      s.record < 10
+        ? "Finish depth 10 to restore the spring"
+        : "Overflow feeds the surface",
+    ],
+  ];
+  let tip;
+  levels.forEach(([p, name, desc], i) => {
+    if (pct(s) >= p && !(j.coach & (1 << i))) {
+      j.coach |= 1 << i;
+      tip = [i, true, name, desc, "waterInfo"];
+    }
+  });
+  tip ??= hints.find(([id, on]) => on && !(j.coach & (1 << id)));
+  if (tip) {
+    j.coach |= 1 << tip[0];
+    lesson = { parts: tip.slice(2), until: time() + 3750 };
+    tone(670, 0.13, 0.02, "sine", 1040);
+  }
+}
+function goal() {
+  const j = s.journal,
+    a = areas[G.band(s)],
+    tank = G.tank(s);
+  if (s.region !== G.band(s))
+    return [
+      "Return to depth " + s.depth,
+      "This shaft only earns materials",
+      "depth",
+    ];
+  if (G.canGate(s))
+    return [
+      "Open gate " + s.depth,
+      "Send " + fmt(s.cap * 0.6 + s.shards) + " L to the surface",
+      "depth",
+    ];
+  if (!s.total)
+    return [
+      "Hold the glowing crack",
+      "Fill the tank to restore the spring",
+      "waterInfo",
+    ];
+  if (s.record < 10 && s.total < 5 && j.tips)
+    return [
+      "Water found! Keep mining",
+      "25 L will speed up your first drill",
+      "waterInfo",
+    ];
+  if (!s.u.tip && s.stone < 30 && !s.floods && !s.u.crank)
+    return [
+      "Upgrade your pick",
+      Math.min(8, s.stone) + " / 8 stone • Tools",
+      "tab:0",
+    ];
+  if (!s.u.crank && !G.atGate(s))
+    return [
+      "Build a crank drill",
+      Math.min(30, s.stone) +
+        "/30 stone • " +
+        Math.min(10, Math.floor(s.water)) +
+        "/10 L",
+      "tab:1",
+    ];
+  if (!s.chestStarted && s.u.crank)
+    return [
+      "Earn a free chest",
+      s.drillBreaks + " / 5 automatic breaks",
+      "quick",
+    ];
+  if (!s.opened && s.chests.length)
+    return ["Open the Drift Chest", "Choose free supplies or a boost", "chest"];
+  if (tank.cap > s.cap)
+    return [
+      "Expand to " + fmt(tank.cap) + " L",
+      fmt(s[tank.res]) + " / " + fmt(tank.cost) + " " + labels[tank.res],
+      "tab:2",
+    ];
+  if (G.atGate(s)) {
+    const need = G.gateNeeds(s).find((x) => !x[1]);
+    return [
+      "Prepare gate " + s.depth,
+      need?.[0] || "View requirements",
+      "depth",
+    ];
+  }
+  if (
+    j.tips &&
+    s.record < 10 &&
+    s.water < s.cap &&
+    s.water >= 0.5 * s.cap &&
+    !s.shells.some(Boolean)
+  )
+    return [
+      "Grow a shell underwater",
+      "Break " + (6 - s.u.jets) + " rocks in one flooded spot",
+      "waterInfo",
+    ];
+  if (s.depth > 25 && s.grade === 0 && s.bar < 8 && !s.queue.length)
+    return [
+      "Forge copper tools",
+      "Smelt 32 copper ore into 8 bars",
+      "go:Forge",
+    ];
+  if (Number.isFinite(a[1]))
+    return [
+      "Reach gate " + a[1],
+      "Depth " + s.depth + " • " + s.done + " / " + G.quota(s) + " breaks",
+      "depth",
+    ];
+  return [
+    "Dive deeper",
+    "Depth " + s.depth + " • " + s.done + " / " + G.quota(s) + " breaks",
+    "depth",
+  ];
+}
+function tracker() {
+  coach();
+  const [name, sub, id] = lesson && !G.canGate(s) ? lesson.parts : goal(),
+    ready =
+      J.quests(s).some((q) => q?.ready) || J.medals(s).some((m) => m.ready);
+  return text(
+    action(
+      id,
+      "<strong>" + name + "</strong><small>" + sub + "</small>",
+      "mission fill",
+    ) +
+      action(
+        "goals",
+        (ready ? "★ " : "") + "Goals ›",
+        "ledger " + (ready ? "gold" : "green"),
+      ),
+    "ribbon",
+  );
+}
+let journalTab = 0;
+function goalsUI() {
+  const j = s.journal,
+    qs = J.quests(s),
+    list = J.medals(s),
+    ready = list.reduce((n, m) => n + m.ready, 0);
+  const header = tabs(["Quests", "Medals", "Tips"], journalTab, "journal");
+  if (journalTab === 2)
+    return (
+      header +
+      line("Guided tips", toggler("toggle:tips", j.tips), "line box") +
+      btn("welcome", "Replay introduction", "wide ghost") +
+      btn("waterInfo", "Water & pressure", "wide mint") +
+      [
+        [
+          "Chains",
+          "Break touching blue seams or matching ore by hand to clear up to five rocks.",
+        ],
+        [
+          "Combos",
+          "Keep breaking by hand within four seconds. Each five breaks adds 5% pick speed, up to 30%.",
+        ],
+        ["Golden rocks", "Mine a gold tile for 5 extra stone and a gem."],
+        [
+          "Giant geodes",
+          "Break all four violet crystal tiles for 3 gems and a fragment.",
+        ],
+        [
+          "Water bursts",
+          "Pressurised seams can spray extra water into the tank.",
+        ],
+        [
+          "Drift Chest",
+          "After five drill breaks, choose a reward. Tap the chest by the shop tabs to use stored boosts.",
+        ],
+        [
+          "Surface",
+          "Open gate 10. The boat sets off automatically. Tap buoys on the river map to steer.",
+        ],
+        [
+          "Forge",
+          "After gate 25, queue four ore per bar and spend bars on tools.",
+        ],
+        [
+          "Lab & relics",
+          "After gate 50, spend samples on research and equip relics for passive bonuses.",
+        ],
+        [
+          "Great Flood",
+          "After gate 100, visit the Pearl shrine to preview permanent upgrades before resetting your shaft.",
+        ],
+      ]
+        .map(([a, b]) => text(text(a, "gold") + mini(b), "box"))
+        .join("")
+    );
+  if (journalTab === 1)
+    return (
+      header +
+      caption(
+        list.reduce((n, m) => n + m.rank, 0) +
+          " / " +
+          list.length * 8 +
+          " medals • Each gives +0.5% forever",
+      ) +
+      text(
+        Object.entries(J.perks)
+          .map(([k, v]) => line(v, "+" + j[k] / 2 + "%"))
+          .join(""),
+        "box",
+      ) +
+      (ready ? btn("medals", "Claim " + ready + " medals", "mint wide") : "") +
+      list
+        .sort((a, b) => b.ready - a.ready)
+        .map((m) =>
+          text(
+            line(m.name, m.rank + " / 8") +
+              mini(
+                J.perks[m.stat] +
+                  " • " +
+                  (m.next ? fmt(m.value) + " / " + fmt(m.next) : "Complete"),
+              ) +
+              bar(m.value, m.next || 1),
+            "box " + (m.ready ? "gold" : ""),
+          ),
+        )
+        .join("")
+    );
+  return (
+    header +
+    qs
+      .map((q, i) =>
+        q
+          ? text(
+              line(
+                ["Short task", "Valley", "Collection"][i],
+                fmt(Math.min(q.value, q.target)) + " / " + fmt(q.target),
+                "barrow green",
+              ) +
+                bar(q.value, q.target) +
+                text(q.name, "questTitle") +
+                mini(q.detail) +
+                line(
+                  text(q.reward, "gold"),
+                  q.ready
+                    ? btn("claim:" + i, "Claim", "mint")
+                    : btn(
+                        i === 2 ? "guide" : i ? "depth" : "close",
+                        i === 2 ? "Book" : i ? "Gate" : "Mine",
+                        "ghost",
+                      ),
+                ),
+              "box quest",
+            )
+          : "",
+      )
+      .join("") +
+    btn(
+      "journal:1",
+      ready ? "Claim medals • " + ready + " ready" : "See all medals",
+      "wide ghost",
+    )
+  );
+}
+const unlocks = {
+  10: [
+    "The spring is flowing!",
+    "One permanent drill now runs in every shaft. Your boat is already exploring. Tap a buoy to speed up its trip.",
+    "Visit the river",
+    "go:River",
+    "River",
+  ],
+  25: [
+    "Forge unlocked",
+    "Queue 4 ore for each bar. Make 8 copper bars for stronger tools, or spend 6 on the next tank.",
+    "Visit the forge",
+    "go:Forge",
+    "Forge",
+  ],
+  50: [
+    "Research & relics",
+    "Spend samples in the Lab. Your Brass Float floods the second row at 70% while equipped. The pond also hosts fossil digs.",
+    "Research a skill",
+    "go:Lab",
+    "Lab",
+  ],
+  100: [
+    "The Great Flood",
+    "You can keep digging or trade this shaft for Pearls. The shrine shows what resets and what stays before you decide.",
+    "See the shrine",
+    "go:Shrine",
+    "Prestige",
+  ],
+};
+let unlocked = 0;
+
 function mineUI() {
   let a = areas[s.region],
     b = G.band(s),
@@ -271,64 +825,54 @@ function mineUI() {
         action("guide", icon("book"), "", "Mineral field guide") +
         action("depth", highlight, "green"),
       "line",
-    ) + bar(s.done, G.quota(s)),
+    ) +
+      bar(s.done, G.quota(s)) +
+      tracker(),
   );
-  let msg =
-    s.total < 1
-      ? "Tap a blue crack • hold to mine"
-      : s.total < 5
-        ? "Slide to target another rock"
-        : s.stone >= 8 && !s.u.tip && s.stone < 30
-          ? "Upgrade your tip below"
-          : at
-            ? "Gate " + s.depth + " • " + (G.canGate(s) ? "Open" : "View needs")
-            : s.region !== b
-              ? "Return to depth " + s.depth
-              : s.u.crank === 0 && s.stone >= 30
-                ? "Build your drill"
-                : s.cap < G.tank(s).cap
-                  ? "Expand tank"
-                  : s.parked
-                    ? "Drills parked"
-                    : s.left > 0
-                      ? rewards[s.timed][0] + " " + clock(s.left)
-                      : "";
-  let jump =
-    at || s.region !== b
-      ? "depth"
-      : s.u.crank === 0 && s.stone >= 30
-        ? "tab:1"
-        : s.stone >= 8 && !s.u.tip && s.stone < 30
-          ? "tab:0"
-          : s.cap < G.tank(s).cap
-            ? "tab:2"
-            : "depth";
+  let j = s.journal;
+  const msg =
+    s.left > 0
+      ? rewards[s.timed][0] + " " + clock(s.left)
+      : j.bonusTime > 0
+        ? "2× water " + clock(j.bonusTime)
+        : "";
   paint(
     over,
-    (msg ? action(jump, msg, "hint") : "") +
+    (msg ? action("quick", msg, "hint") : "") +
       (s.chests.length
         ? action("chest", icon("chest"), "floatChest new", "Open Drift Chest")
         : "") +
       (s.depth >= 15 ? action("abilities", "Skill", "floating") : ""),
   );
   const n = s.shells.reduce((a, b) => a + b, 0);
+  const gate = G.canGate(s);
   paint(
     meter,
     text(
-      icon("water") +
+      action("waterInfo", icon("water"), "inlineInfo", "Water guide") +
         action(
-          "depth",
-          line(fmt(s.water) + " / " + fmt(s.cap) + " L") + bar(s.water, s.cap),
+          "waterInfo",
+          line(fmt(s.water) + " / " + fmt(s.cap) + " L", pct(s) + "%") +
+            waterBar(),
           "fill",
         ) +
-        action("release", icon("shell") + n, "inline") +
+        action(
+          s.record >= 10 ? "release" : "waterInfo",
+          icon("shell") + n,
+          "inline",
+        ) +
         btn(
-          G.canGate(s) ? "depth" : "release",
-          G.canGate(s) ? "Gate" : "Release",
+          gate ? "depth" : s.record < 10 ? "waterInfo" : "release",
+          gate ? "Gate" : s.record < 10 ? "Water?" : "Release",
           "mint",
         ),
       "meter",
-    ),
+    ) +
+      action(
+        "waterInfo",
+        line("Drills +" + G.pressure(s) + "%", nextWater() + " ›"),
+        "waterStatus wide",
+      ),
   );
   const arr = [];
   let t = G.tank(s);
@@ -1166,9 +1710,21 @@ const views = {
 const board = document.createElement("canvas");
 board.width = 887;
 function render() {
+  if (!dialog.open && s.journal.intro && page === "Mine" && saving)
+    pop("welcome");
   resources();
   play.hidden = page !== "Mine";
   paint(panel, views[page]());
+  const target = page === "Mine" && s.journal.tips ? goal()[2] : "";
+  for (const el of panel.querySelectorAll(".focusStep"))
+    el.classList.remove("focusStep");
+  if (target.startsWith("tab:")) {
+    const focus =
+      +target.slice(4) === tab ? (tab === 2 ? "tank" : "buy:0") : target;
+    panel
+      .querySelector('[data-act="' + focus + '"]')
+      ?.classList.add("focusStep");
+  }
   const garden = page === "Gardens";
   if (garden || page === "Fossils") {
     const h = garden ? 824 : 776;
@@ -1189,7 +1745,57 @@ function showDialog() {
     t = G.tank(s),
     a = areas[G.band(s)];
   const pair = (n, v) => line(n, text(v, "green"), "line box");
-  if (modal === "bag") {
+  if (modal === "welcome") {
+    const old = s.total > 0;
+    h = old ? "Water & pressure" : "Bring back the spring";
+    body =
+      picture(
+        "Surface",
+        260,
+        330,
+        "",
+        s.record < 10 ? "filter:sepia(.95) brightness(.75)" : "",
+      ) +
+      text(
+        old
+          ? "Your shaft is safe. Here’s what the water does."
+          : "The valley has dried up. Hold the glowing blue crack to fill the tank below the mine.",
+        "introLine",
+      ) +
+      text(
+        icon("water") +
+          " Keep water for faster drills. At 50%, submerged rocks yield 50% more water.",
+        "copy",
+      ) +
+      text(
+        icon("surface") +
+          " " +
+          (s.record < 10
+            ? "Finish depth 10 with 100 L. Send 60 L through the gate to restore the spring and power a permanent drill."
+            : "Release water to harvest shells and restore the surface. Save a full tank for your next gate."),
+        "copy",
+      ) +
+      btn(
+        "begin",
+        old ? "See water levels" : "Show me where to mine",
+        "wide mint",
+      ) +
+      btn("skip", "Skip guided tips", "wide ghost");
+  } else if (modal === "unlock") {
+    const [name, detail, cta, id, img] = unlocks[unlocked];
+    h = name;
+    body =
+      picture(img, img === "Prestige" ? 408 : 268, 395) +
+      caption(detail) +
+      btn(id, cta, "wide mint") +
+      btn("close", "Continue", "wide ghost");
+  } else if (modal === "waterInfo") {
+    h = "Your reservoir";
+    body = waterGuide();
+  } else if (modal === "goals") {
+    h = "Goals & rewards";
+    body = goalsUI();
+  } else if (modal === "bag") {
     h = "Inventory";
     body =
       Object.entries(labels)
@@ -1204,6 +1810,21 @@ function showDialog() {
     let can = G.canGate(s);
     body =
       caption(areas[G.band(s)][0]) +
+      (s.record < 10
+        ? note(
+            "Mine through depth 10 and fill the tank. Sending 60 L restores the spring and starts a permanent drill.",
+          )
+        : "") +
+      (can
+        ? caption(
+            "Keep " +
+              fmt(s.cap * 0.4) +
+              " L • Collect " +
+              G.exposed(s, s.cap * 0.4) +
+              " shells" +
+              (s.shards ? " • Include " + fmt(s.shards) + " L overflow" : ""),
+          )
+        : "") +
       pair(
         "Depth " + s.depth,
         Math.min(G.quota(s), s.done) + " / " + G.quota(s),
@@ -1243,45 +1864,22 @@ function showDialog() {
         ? btn("tab:1", "Find turbine", "wide ghost")
         : "") +
       (can
-        ? btn("gate", "Open • Send " + fmt(s.cap * 0.6) + " L", "wide mint")
+        ? btn(
+            "gate",
+            "Open • Send " + fmt(s.cap * 0.6 + s.shards) + " L",
+            "wide mint",
+          )
         : btn("close", "Keep mining", "wide ghost")) +
       btn("guide", "Field guide & travel", "wide ghost");
   } else if (modal === "release") {
     h = "Release water";
-    let lvl = Math.round(amount * s.cap),
-      lit = Math.max(0, s.water - lvl),
-      n = G.exposed(s, lvl);
-    body =
-      s.record < 10
-        ? note("Fill the tank and open gate 10 to connect the spring.") +
-          btn("depth", "Gate progress", "wide")
-        : text(
-            [0.7, 0.4, 0.1]
-              .map((x, j) =>
-                btn(
-                  "amount:" + x,
-                  ["70%", "40%", "10%"][j],
-                  amount === x ? "mint" : "ghost",
-                ),
-              )
-              .join(""),
-            "center copy",
-          ) +
-          pair("Remaining", fmt(Math.min(lvl, s.water)) + " L") +
-          pair("Irrigation", "+" + fmt(lit) + " L") +
-          pair("Shells", n || "None") +
-          pair("Lifetime delivery", fmt(s.sent + lit) + " L") +
-          pair("Drill pressure", lvl >= s.cap * 0.25 ? "+10%" : "Base") +
-          (thresholds[G.town(s)] <= s.sent + lit && G.town(s) < 5
-            ? note("Unlock " + towns[G.town(s)])
-            : "") +
-          (lit > 0
-            ? btn("drain", "Send " + fmt(lit) + " L", "mint wide")
-            : note("Choose a lower waterline."));
+    body = s.record < 10 ? waterGuide() : releasePreview();
   } else if (modal === "settings") {
     h = "Aquifer";
     body =
-      caption("Water Miner • Local save") +
+      caption("Water Miner • 0.3 • Local save") +
+      btn("welcome", "Replay onboarding", "wide mint") +
+      btn("goals", "Goals, medals & tips", "wide ghost") +
       ["sound", "motion", "haptic", "autoHold", "awayBoost"]
         .map((k, j) =>
           pair(
@@ -1527,13 +2125,54 @@ function beltUI() {
 }
 function notifyHit(e) {
   mine.impact(e, s);
-  if (e.manual) {
+  if (e.crit) tone(295, 0.12, 0.052, "sawtooth", 49);
+  if (e.burst) tone(235, 0.26, 0.042, "sine", 1350);
+  if (e.cascade)
+    setTimeout(
+      () => tone(280 + e.cascade * 110, 0.14, 0.03, "triangle", 650),
+      e.cascade * 75,
+    );
+  if (e.broken && e.manual && !e.cascade) crunch();
+  if (
+    e.crit &&
+    s.motion &&
+    e.manual &&
+    window.matchMedia("(prefers-reduced-motion: no-preference)").matches
+  )
+    canvas.animate(
+      [
+        { transform: "translateY(2px)" },
+        { transform: "translateX(-2px)" },
+        { transform: "none" },
+      ],
+      120,
+    );
+  if (e.manual && !e.cascade) {
     tone(e.broken ? 184 : 108, 0.075, 0.035, "triangle");
     if (s.haptic && navigator.vibrate && e.crit) navigator.vibrate(15);
   } else if (page === "Mine" && e.broken) tone(125, 0.045, 0.012, "triangle");
-  if (e.litres && page === "Mine")
+  if (e.litres && page === "Mine" && !e.cascade)
     setTimeout(() => tone(495, 0.11, 0.029, "sine", 825), 160);
-  if (e.broken && e.kind === 4 && page === "Mine") {
+  if (
+    e.broken &&
+    page === "Mine" &&
+    (e.golden || e.geode || e.burst || e.chain)
+  ) {
+    if (!e.cascade || e.geode || e.golden)
+      toast(
+        e.geode
+          ? "Geode! +3 gems • +1 fragment"
+          : e.golden
+            ? "Gold! +5 stone • +1 gem"
+            : e.burst
+              ? "Water burst! +" + fmt(e.litres) + " L"
+              : "Chain ×" + (e.chain + 1),
+        1300,
+      );
+    chime();
+  } else if (e.broken && s.total === 1 && s.journal.tips)
+    toast("Water collected! Tap the tank to learn why.", 2600);
+  else if (e.broken && e.kind === 4 && page === "Mine") {
     toast(minerals[e.id] + " found!", 1250);
     chime();
   } else if (e.up && page === "Mine") {
@@ -1561,7 +2200,7 @@ function tap(i) {
   if (time() < nextPick) return;
   const rock = s.tiles[i];
   G.strike(s, i, true, notifyHit);
-  nextPick = time() + 600;
+  nextPick = time() + 600 / (1 + G.comboSpeed(s) / 100);
   if (rock !== s.tiles[i] && (held >= 0 || autopick) && !G.atGate(s)) {
     let best = -1,
       max = -Infinity;
@@ -1570,7 +2209,11 @@ function tap(i) {
         Math.abs((i % 8) - (k % 8)) +
         Math.abs(Math.floor(i / 8) - Math.floor(k / 8));
       let value =
-        (rock.water && v.water ? 5 : 0) + (rock.kind === v.kind ? 2 : 0) - dist;
+        (v.geode ? 14 : 0) +
+        (v.golden ? 16 : 0) +
+        (rock.water && v.water ? 5 : 0) +
+        (rock.kind === v.kind ? 2 : 0) -
+        dist;
       if (k !== i && value > max) {
         best = k;
         max = value;
@@ -1676,6 +2319,7 @@ function skeletonAt(i) {
 }
 
 function run(str) {
+  lesson = null;
   const [a, arg, val] = str.split(":"),
     i = +arg,
     j = +val;
@@ -1687,6 +2331,8 @@ function run(str) {
   }
   if (
     [
+      "waterInfo",
+      "welcome",
       "settings",
       "help",
       "review",
@@ -1705,6 +2351,41 @@ function run(str) {
     return pop(a);
   }
   switch (a) {
+    case "begin":
+    case "skip":
+      s.journal.intro = false;
+      s.journal.tips = a === "begin";
+      if (s.total > 50) s.journal.coach |= 1023;
+      go("Mine");
+      if (a === "begin" && s.total) pop("waterInfo");
+      break;
+    case "goals":
+      journalTab = 0;
+      pop("goals");
+      break;
+    case "journal":
+      journalTab = i;
+      if (!dialog.open) pop("goals");
+      dialog.scrollTop = 0;
+      break;
+    case "claim": {
+      const reward = J.claim(s, i);
+      if (reward) {
+        chime();
+        toast("Earned " + reward);
+        journalTab = 0;
+      }
+      break;
+    }
+    case "medals": {
+      const n = J.claimMedals(s);
+      if (n) {
+        chime();
+        toast("★ " + n + " permanent bonuses");
+        dialog.scrollTop = 0;
+      }
+      break;
+    }
     case "close":
       close();
       break;
@@ -1725,6 +2406,10 @@ function run(str) {
       panel.scrollTop = 0;
       break;
     case "toggle":
+      if (arg === "tips") {
+        s.journal.tips = !s.journal.tips;
+        break;
+      }
       s[arg] = !s[arg];
       if (arg === "autoBoat" && s.autoBoat) s.sailing = true;
       if (arg === "autoPlant" && s.autoPlant) s.gardenOn = true;
@@ -1749,7 +2434,9 @@ function run(str) {
     }
     case "gate": {
       if (!G.canGate(s)) return toast("Check gate requirements");
-      let prev = G.town(s);
+      let prev = G.town(s),
+        first = s.record < s.depth,
+        depth = s.depth;
       G.gate(s);
       close();
       go("Mine");
@@ -1760,6 +2447,10 @@ function run(str) {
         go("Surface");
         tab = 2;
         toast("Spring restored • permanent drill!");
+      }
+      if (first && s.journal.tips && unlocks[depth]) {
+        unlocked = depth;
+        pop("unlock");
       }
       break;
     }
@@ -2047,7 +2738,7 @@ function run(str) {
   }
 }
 function parseSave(data) {
-  const v = JSON.parse(data),
+  const v = J.migrate(JSON.parse(data)),
     base = G.fresh();
   if (
     !v ||
@@ -2078,6 +2769,16 @@ function parseSave(data) {
     )
       throw Error();
   if (
+    Object.entries(base.journal).some(
+      ([k, x]) => typeof x !== typeof v.journal[k],
+    ) ||
+    !Array.isArray(v.journal.ranks) ||
+    v.journal.ranks.length !== J.tracks.length ||
+    !v.journal.ranks.every((x) => Number.isInteger(x) && x >= 0 && x <= 8) ||
+    !Number.isInteger(v.journal.job) ||
+    v.journal.job < 0 ||
+    !Number.isInteger(v.journal.collections) ||
+    v.journal.collections < 0 ||
     !Number.isInteger(v.depth) ||
     v.region > G.band(v) ||
     v.cap <= 0 ||
@@ -2180,6 +2881,7 @@ document.addEventListener("visibilitychange", () =>
   document.hidden ? pause() : wake(),
 );
 dialog.addEventListener("close", () => {
+  if (!dialog.open && modal === "welcome") s.journal.intro = false;
   if (!dialog.open) modal = "";
 });
 dialog.onclick = (e) => {
