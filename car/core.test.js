@@ -82,31 +82,78 @@ test('one pedal starts, rolls under sustained braking and accelerates on release
   for(let i=0;i<120;i++)tick(r,{})
   assert.ok(c.v>14)
 })
-test('hot entry loses speed gradually and runs to the outside before settling',()=>{
-  for(const [i,turn] of corners.entries()){
-    const r=createRace(defaults()),me=r.cars[0]
-    me.s=turn.gate-0.1;me.gate=i;me.v=46
+test('a missed braking point carries the car wide, through grass to the barrier and back',()=>{
+  const r=createRace(defaults()),c=r.cars[0]
+  let wasSliding=false,wasOnGrass=false,rejoined=false,hit
+  while(!c.finish&&r.time<100){
+    const before={s:c.s,v:c.v,x:c.offset,yaw:c.yaw}
     tick(r,{gas:true})
-    assert.ok(me.v>45&&me.slide>0)
-    let peak=0
-    for(let j=0;j<240;j++){
-      const v=me.v,offset=me.offset
-      tick(r,{gas:true})
-      assert.ok(Math.abs(me.v-v)<.5)
-      assert.ok(Math.abs(me.offset-offset)<.16)
-      assert.ok(me.runout*turn.dir<=0)
-      peak=Math.max(peak,Math.abs(me.runout))
+    assert.ok(c.s>=before.s&&c.s-before.s<.55)
+    assert.ok(Math.abs(c.offset-before.x)<=before.v*step+1e-8)
+    assert.ok(Math.abs(c.yaw-before.yaw)<(c.impact>0?.12:.03))
+    assert.ok(Math.abs(c.offset)<=10.55)
+    if(c.skid>.65&&!c.grass&&!r.hit)wasSliding=true
+    if(c.grass&&!r.hit){
+      assert.ok(wasSliding&&c.offset*corners[0].dir<0)
+      wasOnGrass=true
     }
-    assert.ok(peak>3&&me.v<35)
-    assert.equal(me.slide,0);assert.equal(Math.abs(me.runout),0)
-    assert.ok(Math.abs(me.yaw)<.001)
+    if(r.hit!==hit&&r.hit){
+      assert.ok(wasOnGrass&&c.grass)
+      assert.ok(c.v<before.v*.56&&c.heading*r.hit.side<0)
+      hit=r.hit
+    }else assert.ok(Math.abs(c.v-before.v)<.5)
+    if(hit&&!c.grass&&Math.abs(c.offset)<3)rejoined=true
+  }
+  assert.ok(c.finish&&r.impacts>=1&&rejoined)
+  assert.equal(r.splits.length,12)
+  assert.ok(r.splits[0].crash&&r.splits[0].grass)
+  assert.equal(r.splits[0].grade,4)
+  assert.ok(r.splits.every(a=>!a.pb))
+  assert.ok(r.time>run(60,.2).time+8)
+})
+test('late braking can still save the car and all five corner grades are attainable',()=>{
+  const ideal=run(60,.2),normal=run(60,.30),late=run(60,.4)
+  assert.ok(ideal.splits.every(a=>!a.grass&&a.skid<.23&&a.exit>a.entry))
+  assert.ok(late.impacts===0&&late.clean<normal.clean&&late.time>ideal.time)
+  assert.deepEqual(new Set([...ideal.splits,...normal.splits,...late.splits].map(a=>a.grade)),new Set([0,1,2,3,4]))
+  let streak=0
+  for(const a of run(60,.25).splits){
+    streak=a.grade===0?streak+1:0
+    assert.equal(a.streak,streak)
   }
 })
-test('clean entries preserve speed without a skid, full throttle still costs time',()=>{
-  const r=createRace(defaults()),me=r.cars[0]
-  me.s=corners[0].gate-.1;me.v=guide(me).speed
-  tick(r,{gas:true})
-  assert.ok(r.clean===1&&me.skid===0&&me.slide===0)
-  const slow=run(60,-1),fast=run(60,.2)
-  assert.ok(slow.time>fast.time+4)
+test('old saves migrate and only finished races commit clean splits and streaks',()=>{
+  const p=restore(JSON.stringify({cash:423,number:41,auto:true,races:4}))
+  assert.equal(p.cash,423);assert.equal(p.number,41)
+  assert.deepEqual(p.records,[0,0,0,0,0,0])
+  const r=run(60,.30,p)
+  assert.ok(p.records.every(t=>t===0))
+  for(const a of r.splits.slice(0,6)){
+    assert.equal(a.delta,null)
+    assert.ok(a.pb&&a.seconds>0)
+  }
+  award(r,p,()=>.99)
+  const best=p.records.slice()
+  const improved=run(60,.2,p)
+  assert.ok(improved.splits.every(a=>a.delta!==null))
+  assert.ok(improved.splits.some(a=>a.delta<0&&a.pb))
+  assert.deepEqual(p.records,best)
+  award(improved,p,()=>.99)
+  assert.equal(p.bestStreak,12)
+  assert.ok(p.records.every((t,i)=>t>0&&t<=best[i]))
+  const saved=restore(JSON.stringify(p))
+  const missed=run(60,-1,saved)
+  award(missed,saved,()=>.99)
+  assert.deepEqual(saved.records,p.records)
+  assert.equal(saved.bestStreak,12)
+})
+test('severe overspeed reaches the outside rail on both left and right turns',()=>{
+  for(const [i,turn] of corners.entries()){
+    const r=createRace(defaults()),c=r.cars[0]
+    c.s=turn.entry-8;c.v=46;c.gate=i
+    r.splits=Array(i).fill(null)
+    while(!r.hit&&r.time<4)tick(r,{gas:true})
+    assert.equal(r.hit?.side,-turn.dir,turn.name)
+    assert.ok(c.grass&&c.impact>0)
+  }
 })

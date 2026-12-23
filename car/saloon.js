@@ -39,9 +39,12 @@ export function drawCar(g,x,y,angle,z,c,portrait){
     g.fillRect(x-z,y-z*1.4,z*2,z*2)
     return
   }
-  const a=Math.atan2(Math.sin(angle+c.yaw),Math.cos(angle+c.yaw))
+  const a=Math.atan2(Math.sin(angle),Math.cos(angle))
   const degrees=Math.abs(a)*180/Math.PI
-  const view=!c.i?views[portrait?1:2]:views.reduce((v,n)=>Math.abs(n[0]-degrees)<Math.abs(v[0]-degrees)?n:v)
+  // Keep the same facing near a boundary instead of flickering between frames.
+  const nearest=views.reduce((v,n)=>Math.abs(n[0]-degrees)<Math.abs(v[0]-degrees)?n:v)
+  if(!c.facing||Math.abs(c.facing[0]-degrees)>Math.abs(nearest[0]-degrees)+5)c.facing=nearest
+  const view=c.facing
   const [yaw,sx,sy,w,h,dx,dy,dw,slope,left,right,ly]=view
   const sc=z*.0114,flip=a<0?-1:1
   const width=w*sc,height=h*sc
@@ -51,7 +54,7 @@ export function drawCar(g,x,y,angle,z,c,portrait){
   g.fillStyle='#101522c0'
   g.beginPath();g.ellipse(x,y+z*.22,width*.48,z*.65,-.25*flip,0,2*Math.PI);g.fill()
   g.save();g.translate(x,y-.52*z);g.scale(flip*sc,sc)
-  g.rotate(Math.max(-.13,Math.min(.13,(degrees-yaw)*.0075)))
+  g.rotate(Math.max(-.102,Math.min(.102,(degrees-yaw)*.006)))
   g.translate(-w/2,-h/2)
   g.drawImage(sprite,sx/2,sy/2,w/2,h/2,0,0,w,h)
   if(dw>13){

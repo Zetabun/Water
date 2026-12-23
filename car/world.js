@@ -1,5 +1,5 @@
-import {point,track,corners,bend} from './core.js?v=2'
-import {drawCar} from './saloon.js?v=2'
+import {point,track,corners,rail} from './core.js?v=3'
+import {drawCar} from './saloon.js?v=3'
 const scale=8, ox=152, oy=87, TAU=2*Math.PI
 let ground,items=[],seed=27
 function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
@@ -111,7 +111,7 @@ function bake(){
   g.restore()
   for(let i=0;i<4;i++){
     const s=8-i*8
-    const offset=[-1.65,1.65,-4.95,4.95][i]
+    const offset=[-2.3,1.65,-5.55,5.35][i]
     for(const side of [-1,1])line(offset+side*1.45,.13,'#eeeee2',s+1,s+3.2)
     const p=point(s+3.2,offset)
     g.fillStyle='#eeeee2';g.fillRect(p.x*scale,p.y*scale-12,1.2,24)
@@ -157,6 +157,7 @@ function board(g,item,z){
 // small texture under the camera and sample it in strips for the road plane.
 const plane=document.createElement('canvas')
 plane.width=944;plane.height=1152
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches
 const surface=plane.getContext('2d',{alpha:false})
 surface.imageSmoothingEnabled=false
 function roadway(g,w,h,base,angle,z,cx,cy,tilt,k){
@@ -187,7 +188,7 @@ function drawRails(g,screen,s,w,h){
   for(const side of [-1,1]){
     let last
     for(let d=Math.floor(s/2)*2-64;d<s+104;d+=2){
-      const p=screen(point(d,12*side))
+      const p=screen(point(d,rail*side))
       if(last&&p.x>-110&&p.x<w+110&&p.y>-60&&p.y<h+90&&p.z>0&&last.z>0){
         for(const [height,depth,color] of [[0,.28,'#353536'],[.23,.48,'#686770'],[.29,.09,'#b9b9b8'],[.43,.09,'#303140'],[.56,.09,'#deded5'],[.74,.09,'#fdf7dd']]){
           g.fillStyle=color;g.beginPath()
@@ -203,8 +204,8 @@ function drawRails(g,screen,s,w,h){
 }
 function smoke(g,r,screen){
   const c=r.cars[0],marks=r.marks??=[]
-  if(c.skid>.06&&(!marks.length||r.time-marks.at(-1).t>1/40)){
-    marks.push({t:r.time,load:c.skid,s:c.s,tyres:[-1,1].map(d=>point(c.s-1.78,c.offset+d-1.75*c.yaw))})
+  if(c.skid>.23&&(!marks.length||r.time-marks.at(-1).t>1/40)){
+    marks.push({t:r.time,load:c.skid,grass:c.grass,s:c.s,tyres:[-1,1].map(d=>point(c.s-1.78,c.offset+d-1.75*c.yaw))})
   }
   while(marks.length&&r.time-marks[0].t>1.45)marks.shift()
   let last
@@ -215,31 +216,70 @@ function smoke(g,r,screen){
       if(p.z<0||p.y>g.canvas.height+p.z*3)continue
       if(last&&m.t-last.t<.12){
         const a=screen(last.tyres[j])
-        g.strokeStyle='rgba(18,20,31,'+(.53*m.load*(1-age/1.45))+')'
+        g.strokeStyle=(m.grass?'rgba(97,65,20,':'rgba(18,20,31,')+(.53*m.load*(1-age/1.45))+')'
         g.lineWidth=Math.max(1,p.z*.23)
         g.beginPath();g.moveTo(a.x,a.y);g.lineTo(p.x,p.y);g.stroke()
       }
       if(age<.62){
         const b=p.z*(.25+age*2.2)*m.load
-        g.fillStyle='rgba(231,228,216,'+(.48*m.load*(1-age/.62))+')'
+        g.fillStyle=(m.grass?'rgba(193,149,74,':'rgba(231,228,216,')+(.62*m.load*(1-age/.62))+')'
+        if(m.grass){
+          const dx=Math.cos(m.s*3+j)*age*6*p.z
+          g.fillRect(p.x+dx,p.y-4*age*(.68-age)*p.z*3,p.z*.17,p.z*.14)
+        }
         g.fillRect(p.x-b*.5+Math.sin(m.s)*b*.55,p.y-b*1.25,b,b*.84)
       }
     }
     last=m
   }
 }
-export function render(canvas,r,profile){
+function sparks(g,r,screen){
+  const hit=r.hit
+  if(!hit)return
+  const age=r.time-hit.t
+  if(age>.68)return
+  const p=screen(point(hit.s,rail*hit.side))
+  if(p.z<=0)return
+  for(let i=0;i<27;i++){
+    const elapsed=age-i*.003
+    if(elapsed<0||elapsed>.26+.35*(i%7)/6)continue
+    const dx=Math.sin(i*117)*elapsed*(4+i%11)
+    const dy=-.48-(5+i%7)*elapsed+17*elapsed*elapsed
+    g.fillStyle=['#fff9cb','#ffa626','#ff6536','#483d3f'][i%4]
+    const size=Math.max(2,p.z*(.07+.05*(i%3)))
+    g.fillRect(p.x+dx*p.z,p.y+dy*p.z,size*1.6,size)
+  }
+}
+// Keep the last two physics poses so a frame landing between ticks can
+// display the corresponding fraction of both car and camera motion.
+export function capturePose(r){
+  const prev=r.previous??={camera:{},cars:r.cars.map(()=>({}))}
+  Object.assign(prev.camera,r.camera)
+  for(const c of r.cars){
+    const last=prev.cars[c.i]
+    last.s=c.s;last.offset=c.offset;last.yaw=c.yaw
+  }
+}
+export function render(canvas,r,fraction=1){
   if(!ground)bake()
   const g=canvas.getContext('2d',{alpha:false}), w=canvas.width,h=canvas.height
-  const me=r.cars[0],base=point(me.s),portrait=h>w
-  const z=Math.max(w/58,h/67,Math.min(w/(portrait?22:31),h/(portrait?44:14.2)))/(1+me.v*.002)
+  const prev=r.previous||r
+  const mix=(a,b)=>a+(b-a)*fraction
+  const cam=r.camera,old=prev.camera
+  const cars=r.cars.map(c=>{
+    const last=prev.cars[c.i]
+    return {car:c,s:mix(last.s,c.s),offset:mix(last.offset,c.offset),yaw:mix(last.yaw,c.yaw)}
+  })
+  const me=cars[0],base=point(me.s,mix(old.offset,cam.offset)),portrait=h>w
+  const hitAge=r.hit?r.time-r.hit.t:1
+  const kick=calm?0:Math.max(0,1-hitAge/.23)**2
+  const zoom=1+mix(old.speed,cam.speed)*.002+(calm?0:mix(old.zoom,cam.zoom)*.033)
+  const z=Math.max(w/58,h/67,Math.min(w/(portrait?22:31),h/(portrait?44:14.2)))/zoom
   const tilt=portrait?.52:.386,k=portrait?.006:.0105
-  // Follow the mean heading rather than rotating sharply at the tangent.
-  let turn=0
-  for(let i=-6;i<=16;i+=2)turn+=bend(point(me.s+i).a-base.a)/12
-  const angle=base.a+turn+Math.PI/2-(portrait?.34:.65)
+  const angle=mix(old.angle,cam.angle)+Math.PI/2-(portrait?.34:.65)
   const co=Math.cos(angle),si=Math.sin(angle)
-  const cx=w*(portrait?.424:.382),cy=h*(portrait?.61:.677)
+  const cx=w*(portrait?.454:.402)+kick*z*.29*Math.sin(hitAge*117)
+  const cy=h*(portrait?.619:.66)+kick*z*.18*Math.cos(hitAge*93)
   function screen(p){
     const dx=p.x-base.x,dy=p.y-base.y
     const d=-dx*si+dy*co
@@ -257,13 +297,14 @@ export function render(canvas,r,profile){
     // Keep the foreground edge clear, with foliage peeking in from the right.
     const foreground=typeof item.id==='number'&&p.y>cy
     if(foreground&&p.x<w*.7&&p.x>w*.1&&p.y-p.z*item.h<cy)continue
+    if(typeof item.id==='string'&&Math.abs(me.offset)>5.5&&Math.abs(p.x-cx)<z*4&&Math.abs(p.y-cy)<z*3)continue
     draw.push({...item,...p})
   }
-  for(const c of r.cars){
+  for(const {car:c,s,offset,yaw} of cars){
     if(c.finish&&c.i)continue
-    const p=point(c.s,c.offset),pos=screen(p)
+    const p=point(s,offset),pos=screen(p)
     if(pos.z>0&&pos.x>-z*6&&pos.x<w+z*6&&pos.y>-z*3&&pos.y<h+z*6)
-      draw.push({...pos,car:c,a:p.a-angle+Math.PI/2})
+      draw.push({...pos,car:c,a:p.a-angle+Math.PI/2+yaw})
   }
   draw.sort((a,b)=>Number(!!a.car)-Number(!!b.car)||a.y-b.y)
   let trails=false
@@ -281,4 +322,5 @@ export function render(canvas,r,profile){
       g.drawImage(atlas,id%3*cell,Math.floor(id/3)*cell,cell,cell,Math.round(x-size*.5),Math.round(y-it.h*z*.93),Math.round(size),Math.round(it.h*z))
     }
   }
+  sparks(g,r,screen)
 }

@@ -1,4 +1,4 @@
-# Project Apex · Rookie Park
+# Project Apex v0.3 · Rookie Park
 
 [Play on GitHub Pages](https://zetabun.github.io/Water/car/)
 
@@ -7,6 +7,14 @@ A mobile-first, two-lap touring car prototype. Choose Race, select one or two pe
 Desktop controls use W, the up arrow or Space for gas, S or the down arrow for braking, and P or Escape to pause. Use the menu to resume. Sound and haptics can be switched off in settings. Use Test sound for a two-tone check independent of the saved Sound switch. Haptics require browser support.
 
 Your garage, personal best and options live in this browser's local storage under `projectApex.park.v1`. Clearing site storage clears progress. Interrupted races give no rewards. Race winnings fund upgrades, and dropped parts can be fitted or sold. There are no hired drivers or offline races in this first build.
+
+## Corner mastery
+
+Brake on the red cue and ease off as you reach the target speed. Carry too much speed into a bend and the front tyres lose grip. Braking can still save a small slide. A big miss can take you across the verge into the barrier. The car rebounds, loses speed and steers back towards the circuit. In two-pedal mode, apply gas to get going again. The car takes no permanent damage.
+
+The six markers show this lap’s grades. Brake timing, entry speed, grip and exit speed determine whether you earn Perfect, Great, Good, Poor or Lost grip. Consecutive Perfect corners build a streak across both laps.
+
+Each corner time includes a fixed stretch of the approach and ends just beyond the exit. A minus sign means you beat your previous time. Good or better can set a personal best. Check Corner review after the finish for both laps, speeds and advice. Open Corner records on the grid to see saved best times and your longest streak.
 
 ## Development
 

@@ -152,3 +152,34 @@ input{padding:8px;border-radius:5px;background:#0d111b;border:1px solid #45516a;
  #pedals.auto #brake{width:100%;padding-right:59%}
  #hud:has(.auto) #speed{z-index:2}
 }
+/* v0.3 · Corner times stay clear of the braking instruction. */
+.grade0{--grade:#dda4ff}.grade1{--grade:#6af2ae}.grade2{--grade:#ffda4b}
+.grade3{--grade:#ff9e58}.grade4{--grade:#ff7777}
+#mastery{position:absolute;left:0;top:47px;width:clamp(102px,17vw,155px)}
+#sectors{display:flex;gap:3px;background:#0b0f1cdd;padding:4px;border-radius:3px}
+#sectors i{height:5px;flex:1;background:var(--grade,#54596a);transform:skew(-12deg)}
+#sectors .next{background:#fff}
+#grade{margin-top:4px;padding:6px 8px;background:#0b0e1cf2;border-left:4px solid var(--grade);border-radius:3px;text-transform:uppercase}
+#grade small,#grade span{display:block;font:bold clamp(10px,1.52vw,13px)/1.3 monospace;letter-spacing:.01em}
+#grade b{display:block;color:var(--grade);font:italic 1000 clamp(13px,2.2vw,20px)/1.3 Arial;letter-spacing:-.03em}
+#grade small{color:#c7cedb}
+.summary{grid-column:1/-1;justify-content:space-between;text-align:left;background:#232d40;border-color:#414c64;min-height:53px}
+.summary small{font:12px monospace;color:#cad3e1}
+.summary svg{color:var(--yellow)}
+.actions .chosen{color:var(--yellow);border-color:var(--yellow)}
+.split{padding:9px 10px;border-left:3px solid var(--grade);margin-bottom:5px;background:#202737}
+.split>div{display:flex;justify-content:space-between;align-items:center;gap:4px}
+.split strong{font:italic 1000 14px Arial;text-transform:uppercase;color:var(--grade)}
+.split span,.split small{color:#dde3ed;font:12px/1.6 monospace}
+.split small{color:var(--muted)}
+@media(orientation:portrait){
+ #hint{top:max(132px,18%)}
+ #grade{padding:5px 6px}
+}
+@media(max-width:365px){.split span{font-size:10px}.content{padding:11px}.actions button{font-size:13px}}
+@media(max-height:430px) and (orientation:landscape){
+ .compact .line{padding:5px 0}.compact .position{font-size:36px}
+ .compact .summary{min-height:44px}.compact .primary{min-height:44px}
+ .compact .actions button{min-height:42px}
+ .compact{gap:7px;padding:10px 13px}
+}

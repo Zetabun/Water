@@ -82,3 +82,29 @@ export function testSound(label){
     label.textContent=audio?.ctx.state==='running'?'If silent, check your media volume and audio output.':'Audio is blocked. Tap Test sound to retry.'
   },480)
 }
+
+export function cornerSound(grade,streak){
+  if(grade>2)return
+  const pitch=grade===0?784:grade===1?587:440
+  tone(pitch,.13)
+  if(grade===0){
+    tone(988,.16,.07)
+    tone(1175+Math.min(streak,6)*32,.26,.14)
+  }
+}
+export function impactSound(){
+  if(!audio||audio.ctx.state!=='running')return
+  try{
+    const {ctx}=audio,t=ctx.currentTime
+    const buffer=ctx.createBuffer(1,Math.floor(ctx.sampleRate*.46),ctx.sampleRate)
+    const data=buffer.getChannelData(0)
+    let rumble=0
+    for(let i=0;i<data.length;i++){
+      const age=i/ctx.sampleRate,noise=Math.random()*2-1
+      rumble=rumble*.87+noise*.13
+      data[i]=(noise*.35+rumble*1.75)*Math.exp(-8*age)+.38*Math.sin(520*age)*Math.exp(-20*age)
+    }
+    const src=ctx.createBufferSource()
+    src.buffer=buffer;src.connect(ctx.destination);src.start(t)
+  }catch{}
+}
