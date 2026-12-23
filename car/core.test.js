@@ -157,3 +157,14 @@ test('severe overspeed reaches the outside rail on both left and right turns',()
     assert.ok(c.grass&&c.impact>0)
   }
 })
+test('graphics preference is opt-in, survives reload and leaves race results unchanged',()=>{
+  assert.equal(restore('{"cash":950}').realistic,false)
+  assert.equal(restore('{"realistic":"false"}').realistic,false)
+  const p=defaults()
+  p.realistic=true
+  const saved=restore(JSON.stringify(p))
+  assert.equal(saved.realistic,true)
+  const a=run(60,.25),b=run(60,.25,saved)
+  assert.equal(a.time,b.time)
+  assert.deepEqual(a.splits,b.splits)
+})

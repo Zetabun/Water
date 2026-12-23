@@ -183,3 +183,8 @@ input{padding:8px;border-radius:5px;background:#0d111b;border:1px solid #45516a;
  .compact .actions button{min-height:42px}
  .compact{gap:7px;padding:10px 13px}
 }
+
+.modes{margin:9px 0}
+.modes button{flex:1}
+.modes .chosen{background:#ffd12c;color:#141925}
+#world.realistic,.hero.realistic canvas{image-rendering:auto}

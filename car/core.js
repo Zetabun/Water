@@ -45,7 +45,7 @@ export function point(s,offset=0){
   return {x:x-Math.sin(a)*offset,y:y+Math.cos(a)*offset,a}
 }
 export function defaults(){
-  return {cash:50,best:0,races:0,wins:0,paint:0,number:27,levels:[1,1,1,1,1],loot:[],records:corners.map(()=>0),bestStreak:0,auto:false,mute:false,vibrate:true}
+  return {cash:50,best:0,races:0,wins:0,paint:0,number:27,levels:[1,1,1,1,1],loot:[],records:corners.map(()=>0),bestStreak:0,realistic:false,auto:false,mute:false,vibrate:true}
 }
 export function restore(raw){
   const p=defaults()
@@ -55,7 +55,7 @@ export function restore(raw){
       if(Number.isSafeInteger(d[k])&&d[k]>=0)p[k]=d[k]
     p.paint%=4;p.number=clamp(p.number,1,99)
     if(Number.isFinite(d.best)&&d.best>0)p.best=d.best
-    for(const k of ['mute','vibrate','auto']) if(typeof d[k]==='boolean')p[k]=d[k]
+    for(const k of ['mute','vibrate','auto','realistic']) if(typeof d[k]==='boolean')p[k]=d[k]
     if(Array.isArray(d.records))p.records=p.records.map((_,i)=>Number.isFinite(d.records[i])&&d.records[i]>0?d.records[i]:0)
     if(Number.isInteger(d.bestStreak))p.bestStreak=clamp(d.bestStreak,0,12)
     const valid=x=>Number.isInteger(x)&&x>=1&&x<=4

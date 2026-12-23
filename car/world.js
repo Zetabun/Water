@@ -1,5 +1,6 @@
-import {point,track,corners,rail} from './core.js?v=3'
-import {drawCar} from './saloon.js?v=3'
+import {realistic} from './real.js?v=4'
+import {point,track,corners,rail} from './core.js?v=4'
+import {drawCar} from './saloon.js?v=4'
 const scale=8, ox=152, oy=87, TAU=2*Math.PI
 let ground,items=[],seed=27
 function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
@@ -261,7 +262,7 @@ export function capturePose(r){
   }
 }
 export function render(canvas,r,fraction=1){
-  if(!ground)bake()
+  if(!r.realistic&&!ground)bake()
   const g=canvas.getContext('2d',{alpha:false}), w=canvas.width,h=canvas.height
   const prev=r.previous||r
   const mix=(a,b)=>a+(b-a)*fraction
@@ -270,6 +271,7 @@ export function render(canvas,r,fraction=1){
     const last=prev.cars[c.i]
     return {car:c,s:mix(last.s,c.s),offset:mix(last.offset,c.offset),yaw:mix(last.yaw,c.yaw)}
   })
+  if(r.realistic)return realistic(g,r,cars,mix(old.angle,cam.angle),mix(old.offset,cam.offset),mix(old.speed,cam.speed),mix(old.zoom,cam.zoom))
   const me=cars[0],base=point(me.s,mix(old.offset,cam.offset)),portrait=h>w
   const hitAge=r.hit?r.time-r.hit.t:1
   const kick=calm?0:Math.max(0,1-hitAge/.23)**2

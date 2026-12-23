@@ -1,7 +1,8 @@
-import {grades,corners,parts,costs,stat,colours,rivals,restore,defaults,upgrade,trade,createRace,guide,tick,award,step,mph,track,clamp} from './core.js?v=3'
-import {render,map,capturePose} from './world.js?v=3'
-import {cornerSound,impactSound,engine,unlock,tone,testSound,stopSound} from './sound.js?v=3'
-import {connectPedals} from './pedals.js?v=3'
+import {prepare,loaded} from './real.js?v=4'
+import {grades,corners,parts,costs,stat,colours,rivals,restore,defaults,upgrade,trade,createRace,guide,tick,award,step,mph,track,clamp} from './core.js?v=4'
+import {render,map,capturePose} from './world.js?v=4'
+import {cornerSound,impactSound,engine,unlock,tone,testSound,stopSound} from './sound.js?v=4'
+import {connectPedals} from './pedals.js?v=4'
 
 const $=s=>document.querySelector(s),home=$('#home'),panel=$('#panel'),canvas=$('#world')
 const key='projectApex.park.v1'
@@ -30,9 +31,15 @@ const money=n=>'£'+n.toLocaleString('en-GB')
 const value=(i,l)=>stat(i,l)+' '+parts[i][2]
 const box=(name,info)=>`<div><b>${name}</b><p>${info}</p></div>`
 const level=l=>'<div class="level">'+[1,2,3,4].map(x=>'<i class="'+(x<=l?'filled':'')+'"></i>').join('')+'</div>'
-const photo=new Image()
-photo.onload=paintGarage;photo.src='./garage.webp'
+const arcade=new Image(),bay=new Image()
+arcade.onload=bay.onload=paintGarage
+arcade.src='./garage.webp'
+function loadGraphics(){
+  if(!bay.src||bay.complete&&!bay.naturalWidth)bay.src='./bay.webp'
+  return prepare()
+}
 function paintGarage(){
+  const photo=p.realistic&&bay.naturalWidth?bay:arcade
   const el=$('#photo')
   if(!photo.naturalWidth||!el)return
   const g=el.getContext('2d'),w=el.width,h=el.height
@@ -42,7 +49,8 @@ function paintGarage(){
     const pixels=g.getImageData(0,0,w,h),d=pixels.data
     const rgb=[[1,1,1],[1,.23,.19],[.19,.47,1],[.26,.88,.73]][p.paint]
     for(let y=151;y<470;y++)for(let x=137;x<816;x++){
-      if(x<440&&y<255-(x-280)*.32||x>648&&y<151+(x-648)*.53||y>479-(x-350)*.21)continue
+      const roof=photo===bay?252-(x-324)*.69:255-(x-280)*.32
+      if(x<440&&y<roof||x>648&&y<151+(x-648)*.53||y>479-(x-350)*.21)continue
       const i=(y*w+x)*4,r=d[i],green=d[i+1],b=d[i+2]
       if(r>b*1.6&&green>b*1.4&&green>r*.48&&green<r*.95){
         const brightness=(green+r*.45)/1.23
@@ -77,12 +85,13 @@ function garage(){
   mode='garage';race=null;panel.close();stopSound();release()
   $('#race').hidden=true;home.hidden=false
   home.innerHTML=`<header><div class="brand"><small>PROJECT</small>AP<span>EX</span></div><div class="row"><div class="cash">${money(p.cash)}</div>${btn('options',icon('settings'),'','aria-label="Settings"')}</div></header>
-  <div class="hero"><div class="record"><b>GARAGE</b><span>${p.races} RACES &nbsp; / &nbsp; ${p.wins} WINS</span></div><canvas id="photo" width="960" height="540" role="img" aria-label="Your touring car in the garage"></canvas><div class="plate">BAY 01 &nbsp; / &nbsp; #${p.number}</div>${btn('livery',icon('paint')+' Livery')}</div>
+  <div class="hero ${p.realistic?'realistic':''}"><div class="record"><b>GARAGE</b><span>${p.races} RACES &nbsp; / &nbsp; ${p.wins} WINS</span></div><canvas id="photo" width="960" height="540" role="img" aria-label="Your touring car in the garage"></canvas><div class="plate">BAY 01 &nbsp; / &nbsp; #${p.number}</div>${btn('livery',icon('paint')+' Livery')}</div>
   <div class="menu"><div class="line"><div><span class="eyebrow">Club touring &nbsp; / &nbsp; 1997</span><h1>Falcon RS</h1></div><div><sub>Top speed</sub><b>${value(0,p.levels[0])}</b></div></div>
   <div class="stats">${parts.map(([name],i)=>btn('focus-'+i,icon(i)+name+level(p.levels[i]))).join('')}</div>
   <div class="actions">${btn('upgrades','Upgrades '+(p.levels.some(l=>costs[l-1]<=p.cash)?'<span class="badge">↑</span>':''))}${btn('loot',icon('parts')+' Parts <span class="badge">'+p.loot.length+'</span>')}</div>
   <div class="event"><div class="line"><canvas id="route" width="264" height="146"></canvas><div><h3>Rookie Park</h3><p>2 laps · 4 cars</p></div><aside><sub>Best lap</sub><b>${fmt(p.best)}</b></aside></div>
   ${btn('grid','Race '+icon('arrow'),'primary')}</div></div>`
+  if(p.realistic)loadGraphics()
   paintGarage();map($('#route'));window.scrollTo(0,0)
 }
 function show(title,html,back='home',compact=false){
@@ -91,7 +100,9 @@ function show(title,html,back='home',compact=false){
   panel.scrollTop=0
 }
 function options(){
-  show('Settings',`<div>${[['auto','One-pedal mode','Accelerate automatically. Hold Brake to slow down.'],['mute','Sound','Engine, tyres and race signals.'],['vibrate','Haptics','Braking cues on supported devices.']].map(([id,title,info])=>'<div class="line">'+box(title,info)+btn(id,(id==='mute'?!p.mute:p[id])?'On':'Off',(id==='mute'?!p.mute:p[id])?'good':'')+'</div>').join('')}</div>${btn('test','Test sound')}<p role="status" id="testState"></p><p>${p.races} races · ${p.wins} wins · v0.3</p>${btn('confirm','Reset career','danger')}`)
+  show('Settings',`<div><b>Graphics</b>
+    <div class="actions modes" role="group" aria-label="Graphics mode">${['Pixel art','Realistic'].map((name,i)=>btn('graphics-'+i,name,+p.realistic===i?'chosen':'','aria-pressed="'+(+p.realistic===i)+'"')).join('')}</div>
+    <p>${p.realistic?'Chase camera, detailed cars and track, smoke and sparks.':'Classic pixel art with an elevated camera.'}</p></div><div>${[['auto','One-pedal mode','Accelerate automatically. Hold Brake to slow down.'],['mute','Sound','Engine, tyres and race signals.'],['vibrate','Haptics','Braking cues on supported devices.']].map(([id,title,info])=>'<div class="line">'+box(title,info)+btn(id,(id==='mute'?!p.mute:p[id])?'On':'Off',(id==='mute'?!p.mute:p[id])?'good':'')+'</div>').join('')}</div>${btn('test','Test sound')}<p role="status" id="testState"></p><p>${p.races} races · ${p.wins} wins · v0.4</p>${btn('confirm','Reset career','danger')}`)
 }
 function workshop(){
   show('Upgrades',`<div class="line"><b>Fitted parts</b><span class="cash">${money(p.cash)}</span></div>
@@ -174,6 +185,7 @@ document.addEventListener('click',e=>{
   switch(action){
     case 'home':garage();break
     case 'options':options();break
+    case 'graphics':p.realistic=!!i;save();if(p.realistic)loadGraphics();paintGarage();options();break
     case 'confirm':show('Reset career?',`<p>This clears Project Apex progress, parts and times on this device.</p>${btn('options','Keep career')}${btn('reset','Delete progress','danger')}`,'options');break
     case 'reset':p=defaults();save();garage();break
     case 'test':testSound($('#testState'));break
@@ -197,16 +209,33 @@ document.addEventListener('click',e=>{
     case 'resume':panel.close();mode='play';last=performance.now();audioStart();animate();break
   }
 })
-function resize(){
-  const f=Math.min(1.5,1024/Math.max(innerWidth,innerHeight))
+function sizeRace(){
+  const limit=race?.economy?760:1024
+  const f=Math.min(1.5,limit/Math.max(innerWidth,innerHeight))
   canvas.width=Math.round(innerWidth*f);canvas.height=Math.round(innerHeight*f)
+}
+function resize(){
+  sizeRace()
   if(race)render(canvas,race,lag/step)
 }
 window.addEventListener('resize',resize)
 let raf,brakeAlert=false
 function startRace(){
-  audioStart();release();panel.close();home.hidden=true;$('#race').hidden=false
-  mode='play';race=createRace(p);remaining=3;lag=0;brakeAlert=false
+  audioStart()
+  if(p.realistic&&!loaded()){
+    show('Rookie Park','<p role="status">Loading realistic graphics…</p>','grid')
+    const current=panel.firstChild
+    loadGraphics().then(ok=>{
+      if(!panel.open||panel.firstChild!==current)return
+      if(ok)startRace()
+      else show('Graphics unavailable',`<p>Some race graphics could not load. Retry or choose Pixel art in Settings.</p>${btn('start','Retry','primary')}${btn('options','Settings')}`,'grid')
+    })
+    return
+  }
+  release();panel.close();home.hidden=true;$('#race').hidden=false
+  mode='play';race=createRace(p);race.realistic=p.realistic
+  canvas.classList.toggle('realistic',p.realistic)
+  remaining=3;lag=0;brakeAlert=false
   $('#gas').hidden=p.auto;$('#pedals').classList.toggle('auto',p.auto)
   $('#grade').hidden=true;$('#sectors').innerHTML=''
   updateGrades();resize();beep(440);last=performance.now();animate()
@@ -275,6 +304,15 @@ function frame(now){
   if(mode!=='play')return
   const elapsed=Math.max(0,(now-last)/1000);last=now
   if(document.hidden){pause();return}
+  // Drop the internal resolution once if the phone consistently falls
+  // behind. HUD, physics, input and corner timing keep their original rates.
+  if(race.realistic&&!race.economy&&elapsed>0&&elapsed<.12){
+    race.history=(race.history??.017)*.94+elapsed*.06
+    if(race.history>.033){
+      race.economy=true
+      sizeRace()
+    }
+  }
   // A slow foreground frame must not strand the car or fast-forward a bend.
   lag+=Math.min(elapsed,.35)
   const input={gas:race.auto||held('gas'),brake:held('brake')}
