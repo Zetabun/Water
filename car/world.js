@@ -1,5 +1,5 @@
-import {point,track,corners,clamp,wrap,bend,guide} from './core.js'
-import {drawCar} from './saloon.js'
+import {point,track,corners,bend} from './core.js?v=2'
+import {drawCar} from './saloon.js?v=2'
 const scale=8, ox=152, oy=87, TAU=2*Math.PI
 let ground,items=[],seed=27
 function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
@@ -22,9 +22,9 @@ function bake(){
     }
     return g.createPattern(tile,'repeat')
   }
-  g.fillStyle=texture('#90ae48',['#789c40','#7c9f42','#afc254','#b8ca5e','#94b84b','#96b149','#ddd774'],12500)
+  g.fillStyle=texture('#98a94a',['#789c40','#7c9f42','#afc254','#b8ca5e','#a1ae53','#a5ae52','#ddd774'],12500)
   g.fillRect(0,0,ground.width,ground.height)
-  const asphalt=texture('#535462',['#595968','#494c5b','#626171','#545562','#515261'],16000)
+  const asphalt=texture('#50505b',['#595968','#494c5b','#626171','#545562','#515261'],22000)
   g.translate(ox*scale,oy*scale)
   function line(d,w,color,from=0,to=track,delta=.85){
     g.beginPath()
@@ -38,6 +38,16 @@ function bake(){
   line(0,19,'#a7ae5c');line(0,17.4,'#b9a576');line(0,16.5,'#434550')
   line(0,15.9,asphalt)
   for(const dir of [-1,1]){
+    // Dappled patches and rubber along the racing line.
+    for(let s=1;s<track;s+=1.4){
+      const p=point(s,dir*(8+rand()*13))
+      for(let j=0;j<18;j++){
+        g.fillStyle=j%3?'#f5e58880':'#44593270'
+        g.fillRect(p.x*scale+rand()*17,p.y*scale+rand()*13,1+rand()*3,1+rand()*2)
+      }
+    }
+    line(dir*1.15,.85,'#1b1f301c')
+    line(dir*1.17,.19,'#1b1f3019')
     line(dir*7.58,.21,'#f9f3da')
     line(dir*7.24,.09,'#383d4e')
     line(dir*12,.68,'#536436')
@@ -57,10 +67,14 @@ function bake(){
     for(let s=-32;s<track-32;s+=11){
       if(dir<0&&s>0&&s<38)continue
       const p=point(s,dir*(16+rand()*6))
-      if(rand()<.46)add(s,dir*15.3,rand()<.6?4:6,4.2)
-      if(rand()<.58)add(s,dir*(21+rand()*4),[1,2,3,4,5][Math.floor(rand()*5)],6.7)
-      if(rand()<.22)add(s,dir*18,7,6.5,9)
-      if(rand()<.25)add(s,dir*22,8,11,12)
+      if(rand()<.77)add(s,dir*14,rand()<.6?4:6,3.2,2.95)
+      if(rand()<.32)add(s+5,dir*13.4,6,2.4,1.84)
+      if(rand()<.58){
+        const off=dir*(21+rand()*4),prop=[1,2,3,4,5][Math.floor(rand()*5)]
+        add(s,off,prop,prop===4?3.4:prop===5?4.1:6.7)
+      }
+      if(rand()<.075)add(s,dir*18,7,5,7)
+      if(rand()<.45)add(s+5,dir*22,s%3?0:8,10,10)
       for(let i=0;i<3;i++){
         const w=9+rand()*9
         add(s+rand()*12,dir*(28+rand()*26),rand()>.28?0:8,w,w*1.12)
@@ -70,14 +84,17 @@ function bake(){
     }
   }
   // Parked spectators and staff on the home straight.
-  add(12,-17,3,7.3);add(21,-18,2,8);add(32,-16,5,5.6);add(5,-18,7,7,9)
+  add(7,-15,3,5.9);add(14,-17,2,7);add(20,-14,5,4.4);add(3,-16,7,4.3,6.5)
+  for(const s of [2,11,17,26,31])add(s,-13.6,4,3.6)
+  for(const s of [22,24,28])add(s,-13,6,2.4,1.8)
+  for(const s of [3,16,23,32])add(s,-24,0,12,13)
   for(const c of corners){
     for(const n of [100,50]){
-      add(c.gate-n,-c.dir*9.9,'board',3.15,2.15)
+      add(c.gate-n,-c.dir*9.9,'board',2.3,1.35)
       items.at(-1).text=String(n)
     }
     for(let s=c.entry+4;s<c.endS;s+=16){
-      add(s,-c.dir*10,'sign',4,2)
+      add(s,-c.dir*10,'sign',3.2,1.55)
       items.at(-1).dir=c.dir
     }
   }
@@ -136,58 +153,130 @@ function board(g,item,z){
   }
   g.restore()
 }
-export function render(canvas,r,profile){
-  if(!ground)bake()
-  const g=canvas.getContext('2d',{alpha:false}), w=canvas.width,h=canvas.height
-  const me=r.cars[0],base=point(me.s), portrait=h>w
-  const z=Math.min(w/(portrait?30:42),h/(portrait?48:22))/(1+me.v*.0028)
-  const tilt=portrait?.78:.61
-  const angle=base.a+bend(point(me.s+14).a-base.a)*.5+Math.PI/2-(portrait?.22:.66)
-  const co=Math.cos(angle),si=Math.sin(angle)
-  const cx=w*(portrait?.46:.36),cy=h*(portrait?.62:.63)
-  function screen(p){
-    const dx=p.x-base.x,dy=p.y-base.y
-    return {x:cx+z*(dx*co+dy*si),y:cy+z*tilt*(-dx*si+dy*co)}
+// The ground and trackside objects share a pinhole projection. Rotate one
+// small texture under the camera and sample it in strips for the road plane.
+const plane=document.createElement('canvas')
+plane.width=944;plane.height=1152
+const surface=plane.getContext('2d',{alpha:false})
+surface.imageSmoothingEnabled=false
+function roadway(g,w,h,base,angle,z,cx,cy,tilt,k){
+  const mid=plane.width/2,origin=820
+  surface.setTransform(1,0,0,1,mid,origin)
+  const inverse=y=>(y-cy)*scale/(z*tilt+k*(y-cy))
+  // Only sample the patch visible below this camera. Bounding the source
+  // also keeps WebKit from shifting the large rotated canvas on portrait.
+  const far=-inverse(0),near=inverse(h+8)
+  const fov=scale/z*(1+k*far/scale)
+  surface.save();surface.beginPath()
+  surface.rect(-cx*fov-2,-far-2,w*fov+4,far+near+4);surface.clip()
+  surface.rotate(-angle)
+  const bx=(base.x+ox)*scale,by=(base.y+oy)*scale
+  const radius=Math.ceil(Math.hypot(Math.max(cx,w-cx)*fov,Math.max(far,near)))+6
+  const x=Math.max(0,Math.floor(bx-radius)),y=Math.max(0,Math.floor(by-radius))
+  const sw=Math.min(radius*2,ground.width-x),sh=Math.min(radius*2,ground.height-y)
+  surface.drawImage(ground,x,y,sw,sh,x-bx,y-by,sw,sh)
+  surface.restore()
+  const inc=Math.max(2,Math.ceil(h/190))
+  for(let y=0;y<h;y+=inc){
+    const a=inverse(y),b=inverse(y+inc)
+    const f=scale/z*(1-k*(a+b)*.5/scale)
+    g.drawImage(plane,mid-cx*f,origin+a,w*f,b-a,0,y,w,inc)
   }
-  g.imageSmoothingEnabled=false
-  g.save();g.translate(cx,cy);g.scale(z/scale,z*tilt/scale);g.rotate(-angle)
-  g.drawImage(ground,-(base.x+ox)*scale,-(base.y+oy)*scale)
-  g.restore()
-  let draw=[]
-  for(const item of items){
-    const p=screen(item)
-    if(p.x<-item.w*z||p.y<0||p.x>w+item.w*z||p.y>h+item.h*z)continue
-    draw.push({...item,...p})
-  }
-  // Armco has screen-space height even on the hairpin.
+}
+function drawRails(g,screen,s,w,h){
   for(const side of [-1,1]){
     let last
-    for(let s=Math.floor(me.s/2)*2-72;s<=me.s+102;s+=2){
-      const p=screen(point(s,12*side))
-      if(last&&p.x>-60&&p.x<w+60&&p.y>-30&&p.y<h+50){
-        g.lineWidth=Math.max(1,z*.24)
-        for(const [height,color] of [[.06,'#3c493d'],[.24,'#343847'],[.38,'#a5acb2'],[.58,'#595d66'],[.75,'#d7d7ca']]){
-          g.strokeStyle=color;g.beginPath();g.moveTo(last.x,last.y-z*height);g.lineTo(p.x,p.y-z*height);g.stroke()
+    for(let d=Math.floor(s/2)*2-64;d<s+104;d+=2){
+      const p=screen(point(d,12*side))
+      if(last&&p.x>-110&&p.x<w+110&&p.y>-60&&p.y<h+90&&p.z>0&&last.z>0){
+        for(const [height,depth,color] of [[0,.28,'#353536'],[.23,.48,'#686770'],[.29,.09,'#b9b9b8'],[.43,.09,'#303140'],[.56,.09,'#deded5'],[.74,.09,'#fdf7dd']]){
+          g.fillStyle=color;g.beginPath()
+          g.moveTo(last.x,last.y-last.z*height)
+          g.lineTo(p.x,p.y-p.z*height)
+          g.lineTo(p.x,p.y-p.z*(height+depth));g.lineTo(last.x,last.y-last.z*(height+depth));g.fill()
         }
+        g.fillStyle='#424149';g.fillRect(p.x-.06*p.z,p.y-p.z*.26,.14*p.z,.29*p.z)
       }
       last=p
     }
   }
+}
+function smoke(g,r,screen){
+  const c=r.cars[0],marks=r.marks??=[]
+  if(c.skid>.06&&(!marks.length||r.time-marks.at(-1).t>1/40)){
+    marks.push({t:r.time,load:c.skid,s:c.s,tyres:[-1,1].map(d=>point(c.s-1.78,c.offset+d-1.75*c.yaw))})
+  }
+  while(marks.length&&r.time-marks[0].t>1.45)marks.shift()
+  let last
+  for(const m of marks){
+    const age=r.time-m.t
+    for(let j=0;j<2;j++){
+      const p=screen(m.tyres[j])
+      if(p.z<0||p.y>g.canvas.height+p.z*3)continue
+      if(last&&m.t-last.t<.12){
+        const a=screen(last.tyres[j])
+        g.strokeStyle='rgba(18,20,31,'+(.53*m.load*(1-age/1.45))+')'
+        g.lineWidth=Math.max(1,p.z*.23)
+        g.beginPath();g.moveTo(a.x,a.y);g.lineTo(p.x,p.y);g.stroke()
+      }
+      if(age<.62){
+        const b=p.z*(.25+age*2.2)*m.load
+        g.fillStyle='rgba(231,228,216,'+(.48*m.load*(1-age/.62))+')'
+        g.fillRect(p.x-b*.5+Math.sin(m.s)*b*.55,p.y-b*1.25,b,b*.84)
+      }
+    }
+    last=m
+  }
+}
+export function render(canvas,r,profile){
+  if(!ground)bake()
+  const g=canvas.getContext('2d',{alpha:false}), w=canvas.width,h=canvas.height
+  const me=r.cars[0],base=point(me.s),portrait=h>w
+  const z=Math.max(w/58,h/67,Math.min(w/(portrait?22:31),h/(portrait?44:14.2)))/(1+me.v*.002)
+  const tilt=portrait?.52:.386,k=portrait?.006:.0105
+  // Follow the mean heading rather than rotating sharply at the tangent.
+  let turn=0
+  for(let i=-6;i<=16;i+=2)turn+=bend(point(me.s+i).a-base.a)/12
+  const angle=base.a+turn+Math.PI/2-(portrait?.34:.65)
+  const co=Math.cos(angle),si=Math.sin(angle)
+  const cx=w*(portrait?.424:.382),cy=h*(portrait?.61:.677)
+  function screen(p){
+    const dx=p.x-base.x,dy=p.y-base.y
+    const d=-dx*si+dy*co
+    const factor=1-k*d
+    const px=factor>.2?z/factor:-1
+    return {x:cx+px*(dx*co+dy*si),y:cy+px*tilt*d,z:px}
+  }
+  g.imageSmoothingEnabled=false
+  roadway(g,w,h,base,angle,z,cx,cy,tilt,k)
+  drawRails(g,screen,me.s,w,h)
+  const draw=[]
+  for(const item of items){
+    const p=screen(item)
+    if(p.z<0||p.x<-item.w*p.z||p.y<0||p.x>w+item.w*p.z||p.y>h+item.h*p.z)continue
+    // Keep the foreground edge clear, with foliage peeking in from the right.
+    const foreground=typeof item.id==='number'&&p.y>cy
+    if(foreground&&p.x<w*.7&&p.x>w*.1&&p.y-p.z*item.h<cy)continue
+    draw.push({...item,...p})
+  }
   for(const c of r.cars){
-    const p=point(c.s,c.offset)
-    const pos=screen(p)
     if(c.finish&&c.i)continue
-    draw.push({...pos,car:c,a:p.a-angle+Math.PI/2})
+    const p=point(c.s,c.offset),pos=screen(p)
+    if(pos.z>0&&pos.x>-z*6&&pos.x<w+z*6&&pos.y>-z*3&&pos.y<h+z*6)
+      draw.push({...pos,car:c,a:p.a-angle+Math.PI/2})
   }
   draw.sort((a,b)=>Number(!!a.car)-Number(!!b.car)||a.y-b.y)
+  let trails=false
   for(const it of draw){
-    const {x,y,id,car}=it
-    if(car) drawCar(g,x,y,it.a,z,tilt,car,r.time,profile)
-    else if(typeof id==='string')board(g,it,z)
+    const {x,y,id,car,z}=it
+    if(car){
+      if(!trails){smoke(g,r,screen);trails=true}
+      drawCar(g,x,y,it.a,z,car,portrait)
+    }else if(typeof id==='string')board(g,it,z)
     else if(atlas.naturalWidth){
       const size=it.w*z
       g.fillStyle='#17244155'
-      g.beginPath();g.ellipse(x-size*.15,y,size*.46,size*.155,0,0,TAU);g.fill()
+      g.beginPath();g.ellipse(x-size*.15,y,size*.46,size*.09,0,0,TAU);g.fill()
       const cell=atlas.width/3
       g.drawImage(atlas,id%3*cell,Math.floor(id/3)*cell,cell,cell,Math.round(x-size*.5),Math.round(y-it.h*z*.93),Math.round(size),Math.round(it.h*z))
     }

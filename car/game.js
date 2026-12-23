@@ -1,6 +1,7 @@
-import {parts,costs,stat,colours,rivals,restore,defaults,upgrade,trade,createRace,guide,tick,award,step,mph,track,clamp} from './core.js'
-import {render,map} from './world.js'
-import {engine,unlock,tone} from './sound.js'
+import {parts,costs,stat,colours,rivals,restore,defaults,upgrade,trade,createRace,guide,tick,award,step,mph,track,clamp} from './core.js?v=2'
+import {render,map} from './world.js?v=2'
+import {engine,unlock,tone,testSound,stopSound} from './sound.js?v=2'
+import {connectPedals} from './pedals.js?v=2'
 
 const $=s=>document.querySelector(s),home=$('#home'),panel=$('#panel'),canvas=$('#world')
 const key='projectApex.park.v1'
@@ -73,7 +74,7 @@ function paintGarage(){
   }
 }
 function garage(){
-  mode='garage';race=null;panel.close();engine();release()
+  mode='garage';race=null;panel.close();stopSound();release()
   $('#race').hidden=true;home.hidden=false
   home.innerHTML=`<header><div class="brand"><small>PROJECT</small>AP<span>EX</span></div><div class="row"><div class="cash">${money(p.cash)}</div>${btn('options',icon('settings'),'','aria-label="Settings"')}</div></header>
   <div class="hero"><div class="record"><b>GARAGE</b><span>${p.races} RACES &nbsp; / &nbsp; ${p.wins} WINS</span></div><canvas id="photo" width="960" height="540" role="img" aria-label="Your touring car in the garage"></canvas><div class="plate">BAY 01 &nbsp; / &nbsp; #${p.number}</div>${btn('livery',icon('paint')+' Livery')}</div>
@@ -90,7 +91,7 @@ function show(title,html,back='home',compact=false){
   panel.scrollTop=0
 }
 function options(){
-  show('Settings',`<div>${[['auto','One-pedal mode','Accelerate automatically. Hold Brake to slow down.'],['mute','Mute sound','Engine, tyres and race signals.'],['vibrate','Haptics','Braking cues on supported devices.']].map(([id,title,info])=>'<div class="line">'+box(title,info)+btn(id,p[id]?'On':'Off',p[id]?'good':'')+'</div>').join('')}</div><p>${p.races} races · ${p.wins} wins · Saved on this device</p>${btn('confirm','Reset career','danger')}`)
+  show('Settings',`<div>${[['auto','One-pedal mode','Accelerate automatically. Hold Brake to slow down.'],['mute','Sound','Engine, tyres and race signals.'],['vibrate','Haptics','Braking cues on supported devices.']].map(([id,title,info])=>'<div class="line">'+box(title,info)+btn(id,(id==='mute'?!p.mute:p[id])?'On':'Off',(id==='mute'?!p.mute:p[id])?'good':'')+'</div>').join('')}</div>${btn('test','Test sound')}<p role="status" id="testState"></p><p>${p.races} races · ${p.wins} wins · v0.2</p>${btn('confirm','Reset career','danger')}`)
 }
 function workshop(){
   show('Upgrades',`<div class="line"><b>Fitted parts</b><span class="cash">${money(p.cash)}</span></div>
@@ -107,7 +108,7 @@ function inventory(){
 function grid(){
   show('Rookie Park',`<div><span class="eyebrow">2 laps · 1.10 km per lap</span><div class="line"><canvas class="gridmap" width="264" height="146"></canvas><div><sub>Best lap</sub><b>${fmt(p.best)}</b></div></div>
   <p>1 &nbsp; M. Hunt &nbsp; · &nbsp; <b class="yellow">2 &nbsp; You</b><br>3 &nbsp; R. Shaw &nbsp; · &nbsp; 4 &nbsp; J. Reed</p></div>
-  <div><h3>Auto steering</h3><p>${p.auto?'Gas is automatic. Release the brake to accelerate.':'Hold Gas to accelerate. Release to coast.'} Hold Brake while the red cue shows. Get back on Gas when it clears.</p></div>
+  <div><h3>Auto steering</h3><p>${p.auto?'Gas is automatic. Hold Brake on red, then release to accelerate.':'Hold Gas to accelerate. Brake on red and release the brake when it clears.'}</p></div>
   <div class="actions">${btn('pedal',p.auto?'1 pedal':'2 pedals')}${btn('start','Start '+icon('arrow'),'primary')}</div>`,'home',true)
   map($('.gridmap'))
 }
@@ -115,7 +116,7 @@ function finish(){
   mode='results';release();engine()
   const result=award(race,p)
   if(!result)return
-  save();beep(880,.42);buzz([40,70,50])
+  save();beep(880,.42);stopSound(550);buzz([40,70,50])
   const {prize,item,pb}=result,me=race.cars[0]
   show('Chequered flag',`<div><div class="position">${['1st','2nd','3rd','4th'][race.position-1]}</div>
   <b>${fmt(me.finish)} · ${race.clean}/12 clean</b><div class="line"><div><sub>Lap 1</sub>${fmt(me.lapTimes[0])}</div><div><sub>Lap 2</sub>${fmt(me.lapTimes[1])}</div></div></div>
@@ -123,31 +124,13 @@ function finish(){
   <p>${item?(item.rare?'Uncommon':'Common')+' '+parts[item.slot][0]+' · Lv '+item.level+' added to Parts':money(p.cash)+' in the garage'}</p></div>
   <div class="actions">${btn('home','Garage')}${btn('start','Retry '+icon('arrow'),'primary')}</div>`,'home',true)
 }
-const holds=new Map()
-function release(){holds.clear();highlight()}
-function held(id){return [...holds.values()].includes(id)}
-function highlight(){for(const name of ['gas','brake'])$('#'+name).classList.toggle('down',held(name))}
-for(const id of ['gas','brake']){
-  const pedal=$('#'+id)
-  pedal.onpointerdown=e=>{
-    if(mode!=='play')return
-    e.preventDefault();pedal.setPointerCapture(e.pointerId);holds.set(e.pointerId,id);highlight();unlock()
-  }
-  pedal.onlostpointercapture=pedal.onpointerup=pedal.onpointercancel=e=>{holds.delete(e.pointerId);highlight()}
-  pedal.oncontextmenu=e=>e.preventDefault()
-}
-const keys={ArrowUp:'gas',KeyW:'gas',Space:'gas',ArrowDown:'brake',KeyS:'brake'}
-window.onkeydown=e=>{
-  if(mode!=='play')return
-  if(e.code==='Escape'||e.code==='KeyP'){e.preventDefault();pause();return}
-  if(keys[e.code]){e.preventDefault();holds.set(e.code,keys[e.code]);highlight()}
-}
-window.onkeyup=e=>{holds.delete(e.code);highlight()}
-function buzz(n){if(p.vibrate)navigator.vibrate?.(n)}
+function audioStart(){if(!p.mute)unlock()}
+const {release,held}=connectPedals(()=>mode==='play',audioStart,pause)
+function buzz(n){try{if(p.vibrate)navigator.vibrate?.(n)}catch{}}
 function beep(h,d){if(!p.mute)tone(h,d)}
 function pause(){
   if(mode!=='play')return
-  mode='paused';release();engine()
+  mode='paused';release();stopSound()
   show('Race paused',`<div class="btnstack">${btn('resume','Resume','primary')}${btn('start','Restart race')}${btn('sound',p.mute?'Enable sound':'Mute sound')}${btn('home','Return to garage')}</div>`,'resume')
 }
 window.addEventListener('blur',pause)
@@ -167,8 +150,10 @@ document.addEventListener('click',e=>{
     case 'options':options();break
     case 'confirm':show('Reset career?',`<p>This clears Project Apex progress, parts and times on this device.</p>${btn('options','Keep career')}${btn('reset','Delete progress','danger')}`,'options');break
     case 'reset':p=defaults();save();garage();break
-    case 'vibrate':case 'auto':case 'mute':p[action]=!p[action];save();options();break
-    case 'sound':p.mute=!p.mute;save();button.textContent=p.mute?'Enable sound':'Mute sound';break
+    case 'test':testSound($('#testState'));break
+    case 'mute':p.mute=!p.mute;save();options();if(p.mute)stopSound();else testSound($('#testState'));break
+    case 'vibrate':case 'auto':p[action]=!p[action];save();options();break
+    case 'sound':p.mute=!p.mute;save();if(p.mute)stopSound();else{audioStart();beep(700);stopSound(400)}button.textContent=p.mute?'Enable sound':'Mute sound';break
     case 'livery':livery();break
     case 'paint':panel.querySelector('.chosen').classList.remove('chosen');button.classList.add('chosen');break
     case 'apply':p.paint=+panel.querySelector('.chosen').dataset.go.split('-')[1];p.number=clamp(Math.round(+$('#number').value)||27,1,99);save();garage();break
@@ -180,7 +165,7 @@ document.addEventListener('click',e=>{
     case 'pedal':p.auto=!p.auto;save();grid();break
     case 'start':startRace();break
     case 'pause':pause();break
-    case 'resume':panel.close();mode='play';last=performance.now();unlock();animate();break
+    case 'resume':panel.close();mode='play';last=performance.now();audioStart();animate();break
   }
 })
 function resize(){
@@ -191,7 +176,7 @@ function resize(){
 window.addEventListener('resize',resize)
 let raf,brakeAlert=false
 function startRace(){
-  unlock();release();panel.close();home.hidden=true;$('#race').hidden=false
+  audioStart();release();panel.close();home.hidden=true;$('#race').hidden=false
   mode='play';race=createRace(p);remaining=3;lag=0;brakeAlert=false
   $('#gas').hidden=p.auto;$('#pedals').classList.toggle('auto',p.auto)
   resize();beep(440);last=performance.now();animate()
@@ -207,14 +192,15 @@ function hud(){
   let msg='',cls=''
   const target=Math.round(g.speed*mph)
   if(remaining>0||me.v<1&&race.time<6)msg=p.auto?'AUTO GAS · HOLD TO BRAKE':'HOLD GAS TO GO'
+  else if(p.auto&&held('brake')&&!g.brake){msg='RELEASE BRAKE';cls='green'}
   else if(g.brake){
     msg='BRAKE · '+target+' MPH';cls='red'
     if(!brakeAlert)buzz(30)
-  }else if(race.until>race.time){msg=race.feedback.toUpperCase();cls=race.feedback==='Wide!'?'red':'green'}
+  }else if(race.until>race.time){msg=race.feedback.toUpperCase();cls=race.feedback==='Running wide'?'warn':'green'}
   else if(g.dist<115&&me.s+g.dist<track*2){
     const arrow=g.turn.dir>0?'↱':'↰'
     msg=arrow+' '+g.turn.name.toUpperCase()+' · '+target+' MPH'
-    if(g.dist<10&&me.v<=g.speed+me.brake*.14){msg='GAS';cls='green'}
+    if(g.dist<10&&me.v<=g.speed+me.brake*.14){msg=p.auto?'AUTO GAS':'GAS';cls='green'}
   }
   brakeAlert=cls==='red'
   if(hint.textContent!==msg)hint.textContent=msg
@@ -228,9 +214,10 @@ function animate(){
 function frame(now){
   if(mode!=='play')return
   const elapsed=Math.max(0,(now-last)/1000);last=now
-  if(elapsed>.65){pause();return}
-  lag+=elapsed
-  const input={gas:p.auto||held('gas'),brake:held('brake')}
+  if(document.hidden){pause();return}
+  // A slow foreground frame must not strand the car or fast-forward a bend.
+  lag+=Math.min(elapsed,.35)
+  const input={gas:race.auto||held('gas'),brake:held('brake')}
   while(lag>=step){
     lag-=step
     if(remaining>0){
@@ -241,7 +228,7 @@ function frame(now){
   }
   render(canvas,race,p);hud()
   if(race.cars[0].finish){finish();return}
-  engine(!p.mute&&race.cars[0],input.gas&&!input.brake)
+  if(!p.mute)engine(race.cars[0],remaining<=0&&input.gas&&!input.brake)
   raf=requestAnimationFrame(frame)
 }
 garage()

@@ -137,3 +137,18 @@ input{padding:8px;border-radius:5px;background:#0d111b;border:1px solid #45516a;
  .record{display:flex;position:absolute;inset:0 0 auto;align-items:center;justify-content:space-between;z-index:1;padding:20px;font:bold 13px monospace;background:#10141ee8}
  .record b{font:italic 1000 22px Arial}
 }
+/* The race surface has no selectable text or native press-and-hold action. */
+#race,#race *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none;touch-action:none}
+#pedals button{-webkit-appearance:none;appearance:none;overflow:hidden;border-radius:5px;padding:0}
+#pedals canvas{pointer-events:none;display:block;height:clamp(23px,3.3vw,32px);width:auto;max-width:100%}
+#pedals.auto #brake{height:clamp(59px,16dvh,80px)}
+#hud:has(.auto) #speed{bottom:clamp(71px,19dvh,92px)}
+#hint.warn{background:#8b410d;color:#fff}
+#testState{font-size:13px;min-height:1em}
+@media(orientation:landscape){
+ #pedals:not(.auto) button{width:23%;height:clamp(56px,15.5dvh,92px)}
+ #mini{width:clamp(66px,11vw,126px)}
+ #hud:has(.auto) #speed{bottom:8px;pointer-events:none}
+ #pedals.auto #brake{width:100%;padding-right:59%}
+ #hud:has(.auto) #speed{z-index:2}
+}

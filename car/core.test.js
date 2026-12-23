@@ -70,3 +70,43 @@ test('upgrade limits and corrupt save recovery',()=>{
   }
   assert.equal(p.cash,0)
 })
+
+test('one pedal starts, rolls under sustained braking and accelerates on release',()=>{
+  const r=createRace({...defaults(),auto:true}),c=r.cars[0]
+  for(let i=0;i<480;i++)tick(r,{brake:true})
+  assert.equal(c.v,7)
+  for(let i=0;i<240;i++)tick(r,{})
+  assert.ok(c.v>20)
+  for(let i=0;i<480;i++)tick(r,{brake:true})
+  assert.equal(c.v,7)
+  for(let i=0;i<120;i++)tick(r,{})
+  assert.ok(c.v>14)
+})
+test('hot entry loses speed gradually and runs to the outside before settling',()=>{
+  for(const [i,turn] of corners.entries()){
+    const r=createRace(defaults()),me=r.cars[0]
+    me.s=turn.gate-0.1;me.gate=i;me.v=46
+    tick(r,{gas:true})
+    assert.ok(me.v>45&&me.slide>0)
+    let peak=0
+    for(let j=0;j<240;j++){
+      const v=me.v,offset=me.offset
+      tick(r,{gas:true})
+      assert.ok(Math.abs(me.v-v)<.5)
+      assert.ok(Math.abs(me.offset-offset)<.16)
+      assert.ok(me.runout*turn.dir<=0)
+      peak=Math.max(peak,Math.abs(me.runout))
+    }
+    assert.ok(peak>3&&me.v<35)
+    assert.equal(me.slide,0);assert.equal(Math.abs(me.runout),0)
+    assert.ok(Math.abs(me.yaw)<.001)
+  }
+})
+test('clean entries preserve speed without a skid, full throttle still costs time',()=>{
+  const r=createRace(defaults()),me=r.cars[0]
+  me.s=corners[0].gate-.1;me.v=guide(me).speed
+  tick(r,{gas:true})
+  assert.ok(r.clean===1&&me.skid===0&&me.slide===0)
+  const slow=run(60,-1),fast=run(60,.2)
+  assert.ok(slow.time>fast.time+4)
+})

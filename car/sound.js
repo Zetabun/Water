@@ -1,32 +1,84 @@
-let ctx,volume,motor,skid,rev
-export function unlock(){
-  if(!ctx){
-    try{
-      ctx=new (window.AudioContext||window.webkitAudioContext)()
-      volume=ctx.createGain();volume.gain.value=0;volume.connect(ctx.destination)
-      motor=ctx.createOscillator();motor.type='sawtooth'
-      const low=ctx.createBiquadFilter();low.frequency.value=430
-      motor.connect(low).connect(volume);motor.start()
-      skid=ctx.createGain();skid.gain.value=0;skid.connect(ctx.destination)
-      rev=ctx.createOscillator();rev.type='triangle';rev.connect(skid);rev.start()
-    }catch{return}
-  }
-  if(ctx?.state==='suspended')ctx.resume().catch(()=>{})
+// Build on the Start / Resume / Test gesture. Audio must never block a race.
+let audio,releaseTimer
+function session(type){
+  try{if(navigator.audioSession)navigator.audioSession.type=type}catch{}
 }
-export function tone(hz,duration=.1){
-  if(!ctx)return
-  const t=ctx.currentTime,o=ctx.createOscillator(),amp=ctx.createGain()
-  o.frequency.value=hz;amp.gain.value=.09;amp.gain.exponentialRampToValueAtTime(.001,t+duration)
-  o.connect(amp).connect(ctx.destination);o.start();o.stop(t+duration)
+function setup(){
+  const Context=window.AudioContext||window.webkitAudioContext
+  const ctx=new Context()
+  function voice(type,freq,dest){
+    const osc=ctx.createOscillator()
+    osc.type=type;osc.frequency.value=freq;osc.connect(dest);osc.start()
+    return osc.frequency
+  }
+  function gain(){
+    const node=ctx.createGain()
+    node.gain.value=0;node.connect(ctx.destination);return node
+  }
+  const volume=gain(),skid=gain(),filter=ctx.createBiquadFilter()
+  filter.frequency.value=800;filter.Q.value=.7;filter.connect(volume)
+  // A second harmonic keeps the engine audible through a phone speaker.
+  const motor=voice('sawtooth',85,filter)
+  const overtone=voice('triangle',171,filter)
+  const tyres=voice('triangle',650,skid)
+  return {ctx,volume,skid,motor,overtone,tyres,filter}
+}
+export function unlock(){
+  clearTimeout(releaseTimer)
+  if(audio?.ctx.state==='running'&&audio.active)return
+  session('playback')
+  try{
+    if(!audio||audio.ctx.state==='closed')audio=setup()
+    const {ctx}=audio
+    audio.active=true
+    if(ctx.state!=='running')ctx.resume().catch(()=>{})
+    const source=ctx.createBufferSource()
+    source.buffer=ctx.createBuffer(1,1,ctx.sampleRate)
+    source.connect(ctx.destination);source.start()
+  }catch{session('auto')}
+}
+export function tone(hz,duration=.16,delay=0){
+  if(!audio)return
+  try{
+    const {ctx}=audio,t=ctx.currentTime+delay
+    const osc=ctx.createOscillator(),amp=ctx.createGain()
+    osc.frequency.value=hz;amp.gain.setValueAtTime(.001,t)
+    amp.gain.linearRampToValueAtTime(.23,t+.009)
+    amp.gain.exponentialRampToValueAtTime(.001,t+duration)
+    osc.connect(amp).connect(ctx.destination);osc.start(t);osc.stop(t+duration)
+  }catch{}
 }
 export function engine(car,gas){
-  if(!volume)return
+  if(!audio)return
+  const {ctx,volume,motor,overtone,skid,tyres,filter}=audio
+  if(ctx.state!=='running')return
   const t=ctx.currentTime
-  volume.gain.setTargetAtTime(car?(gas?.051:.028):0,t,.035)
+  volume.gain.setTargetAtTime(car?(gas?.115:.066):0,t,.038)
   if(car){
-    const v=car.v
-    motor.frequency.setTargetAtTime(43+v*2+(v%13)*4,t,.06)
-    rev.frequency.setTargetAtTime(630+v*7+Math.sin(t*75)*55,t,.01)
+    const v=car.v,f=78+v*1.9+(v%13)*6
+    motor.setTargetAtTime(f,t,.05)
+    overtone.setTargetAtTime(f*2.015,t,.05)
+    filter.frequency.setTargetAtTime((gas?900:530)+v*12,t,.08)
+    tyres.setTargetAtTime(620+v*6+Math.sin(t*75)*48,t,.01)
   }
-  skid.gain.setTargetAtTime(car?.slide?.032:car?.braking&&car.v>8?.008:0,t,.035)
+  const squeal=car?Math.max(car.skid*.119,car.braking&&car.v>8?.027:0):0
+  skid.gain.setTargetAtTime(squeal,t,.035)
+}
+export function stopSound(delay=120){
+  if(!audio)return
+  engine()
+  clearTimeout(releaseTimer)
+  releaseTimer=setTimeout(()=>{
+    audio.active=false
+    try{audio.ctx.suspend().catch(()=>{})}catch{}
+    session('auto')
+  },delay)
+}
+export function testSound(label){
+  unlock();tone(550,.32);tone(825,.42,.24)
+  stopSound(800)
+  label.textContent='Playing two tones…'
+  setTimeout(()=>{
+    label.textContent=audio?.ctx.state==='running'?'If silent, check your media volume and audio output.':'Audio is blocked. Tap Test sound to retry.'
+  },480)
 }

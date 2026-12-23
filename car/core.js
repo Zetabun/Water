@@ -82,12 +82,12 @@ function makeCar(i,p){
   const ai=rivals[i-1]
   return {i,s:[0,8,-8,-16][i],v:0,lane:[1.65,-1.65,-4.95,4.95][i],offset:0,
     num:i?ai[1]:p.number,paint:(i+p.paint)%4,top:top/mph*(ai?.[2]??1),accel:accel*(ai?.[2]??1),
-    grip:grip/100,brake,stability:susp/100,gate:0,lapTimes:[],finish:0,slide:0,braking:false}
+    grip:grip/100,brake,stability:susp/100,gate:0,lapTimes:[],finish:0,slide:0,braking:false,yaw:0,skid:0,runout:0}
 }
 export function createRace(p){
   const cars=[0,1,2,3].map(i=>makeCar(i,p))
   cars.forEach(c=>c.offset=c.lane)
-  return {cars,time:0,clean:0,position:2,feedback:'',until:0,paid:false}
+  return {cars,auto:!!p.auto,time:0,clean:0,position:2,feedback:'',until:0,paid:false}
 }
 export function guide(c){
   const turn=corners[c.gate%corners.length]
@@ -108,20 +108,34 @@ function drive(c,r,input){
     brake=c.v>limit
     gas=c.v<limit-.12
   }
-  c.braking=brake
+  else if(r.auto)gas=true
+  c.braking=!!brake
   const dv=brake?-c.brake:gas?c.accel*(1-.54*(c.v/c.top)**2):-1.4-c.v*.029
-  c.v=clamp(c.v+dv*step,0,c.top)
+  // In one-pedal mode the brake slows to a crawl, even when held at launch.
+  // Approach the floor progressively rather than jumping to it from rest.
+  const floor=!c.i&&r.auto?Math.min(7,c.v+c.accel*step*.65):0
+  if(c.slide>0){
+    // Scrub speed under load. Integrate a smooth, front-loaded tyre force
+    // instead of resetting speed on the apex frame. Brake input still works.
+    const u=1-c.slide/c.duration
+    const drag=12*u*(1-u)**2*c.loss/c.duration
+    const force=Math.min(dv,0)-drag+Math.max(dv,0)*u**4
+    c.v=clamp(c.v+force*step,floor,c.top)
+    c.slide=Math.max(0,c.slide-step)
+  }else c.v=clamp(c.v+dv*step,floor,c.top)
   const before=c.s
   c.s+=c.v*step
-  c.slide=Math.max(0,c.slide-step*c.stability)
   if(c.s-before>=dist){
     c.gate++
     const extra=c.v-speed
     if(extra>2.2){
-      c.slide=c.duration=Math.min(1.15,.47+extra*.048)/c.stability
+      const excess=extra-2.2
+      const load=clamp((c.v*c.v/speed**2-1)*.52,0,1)
+      c.severity=load/c.stability
+      c.slide=c.duration=(.70+load*.96)/c.stability
       c.wide=-turn.dir
-      c.v=Math.max(speed*.42,speed-Math.min(speed*.58,(extra-2.2)*.95)/c.stability)
-      if(!c.i){r.feedback='Wide!';r.until=r.time+.9}
+      c.loss=extra+Math.min(speed*.52,excess*.86)/c.stability
+      if(!c.i){r.feedback='Running wide';r.until=r.time+Math.min(c.duration,1.15)}
     }else if(!c.i&&extra>-4.5){
       r.clean++;r.feedback='Clean corner';r.until=r.time+.83
     }
@@ -141,9 +155,26 @@ export function tick(r,input){
   for(const c of r.cars){
     let gap=Infinity
     for(const other of r.cars)if(other!==c)gap=Math.min(gap,Math.abs(wrap(c.s-other.s+track/2,track)-track/2))
-    const free=clamp((gap-8)/22,0,1)
-    const wide=(c.wide||0)*Math.sin(c.slide/(c.duration||1)*Math.PI)*3.4
-    c.offset=c.lane*(1-free*.74)+wide*free
+    const t=clamp((gap-8)/24,0,1)
+    const free=t*t*(3-2*t)
+    const u=c.slide?1-c.slide/c.duration:0
+    const load=(c.severity||0)*Math.sin(Math.PI*u)**2
+    const outside=(c.wide||0)*load
+    // Understeer pushes the line outwards. Grip returns as speed falls,
+    // then the nose points back into the turn and the chassis settles.
+    // A car on the inside cannot block an outward drift. Leave a full
+    // lane if a rival is close on the outside, including at the lap seam.
+    let room=1
+    if(c.slide>0)for(const rival of r.cars){
+      if(rival===c||rival.finish||(rival.lane-c.lane)*c.wide<0)continue
+      const separation=Math.abs(wrap(c.s-rival.s+track/2,track)-track/2)
+      const blend=clamp((separation-8)/14,0,1)
+      room=Math.min(room,blend*blend*(3-2*blend))
+    }
+    c.runout=outside*4.65*room
+    c.offset=c.lane*(1-free*.74)+c.runout
+    c.yaw=(c.wide||0)*(c.severity||0)*Math.sin(2*Math.PI*u)*Math.sin(Math.PI*u)*.36
+    c.skid=load
   }
   r.position=1+r.cars.slice(1).filter(c=>me.finish?c.finish&&c.finish<me.finish:c.finish||c.s>me.s).length
 }
