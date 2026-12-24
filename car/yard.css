@@ -1,0 +1,111 @@
+@font-face{font-family:Grid;src:url('./grid.woff2') format('woff2');font-weight:800;font-style:italic;font-display:swap}
+:root{--gold:#ffbd22;--cream:#fff6e6;--edge:clamp(15px,4vw,64px);--l:max(var(--edge),env(safe-area-inset-left));--r:max(var(--edge),env(safe-area-inset-right));--t:max(14px,env(safe-area-inset-top));--b:max(16px,env(safe-area-inset-bottom));color-scheme:dark;background:#0c1014;color:var(--cream);font:16px Arial,sans-serif}
+*{box-sizing:border-box;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+body{margin:0;overflow:hidden;overscroll-behavior:none}
+main,section,#screen,.photo,#hud{position:fixed;inset:0;width:100%;height:100%;overflow:hidden}
+.photo{background:linear-gradient(90deg,#080d12cb,transparent 55%),linear-gradient(0deg,#070a0eaa,transparent 32%),url('./braddock.webp') 60% 50%/cover}
+header,.brand,.actions,.over,.car,.top,button,.record,.classic,.line{display:flex;align-items:center}
+header{position:absolute;top:var(--t);left:var(--l);right:var(--r);justify-content:space-between}
+.brand,h1,button,.car,.classic,h2,#speed b,.over em{font:italic 800 21px/1 Grid,Impact,sans-serif;text-transform:uppercase}
+.brand i{width:7px;height:19px;transform:skew(-22deg);background:var(--gold);margin:0 11px 0 26px;box-shadow:-10px 0 var(--gold),-20px 0 var(--gold)}
+.brand small,.over span,.record,#timing,#message,#speed small{font:700 12px/1.25 ui-monospace,monospace;letter-spacing:.065em;text-transform:uppercase}
+.brand small{font-size:10px;border:1px solid #ffffff54;padding:3px 5px;margin-left:11px;color:#e2e2dd}
+.actions{gap:9px}
+button,a{cursor:pointer;color:inherit;text-decoration:none}
+button{justify-content:center;background:#282e34;border:1px solid #fff3;min-height:46px;border-radius:6px;padding:0 16px;gap:10px}
+button:active,button.on{filter:brightness(1.32);transform:scale(.97)}
+button:focus-visible,a:focus-visible{outline:3px solid #fff}
+button:disabled{opacity:.67}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.45;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.square{width:46px;padding:0;background:#101418da;box-shadow:0 3px 15px #0002;font-size:25px}
+article{position:absolute;left:var(--l);top:52%;transform:translateY(-50%)}
+.over{gap:11px}
+.over em{padding:5px 10px;background:var(--gold);color:#151714;font-size:16px;clip-path:polygon(6% 0,100% 0,94% 100%,0 100%)}
+.over span{color:#deddd6}
+h1{font-size:min(12vw,16vh,170px);line-height:.81;letter-spacing:-.035em;margin:.14em 0 .23em -.035em;text-shadow:0 5px 15px #0006}
+strong,#lap,#gear,.record span,.classic span,#message{color:var(--gold)}
+.car{gap:10px;letter-spacing:.018em;font-size:clamp(18px,3.6vh,26px);text-shadow:0 2px 5px #000}
+.car b{padding:2px 7px;background:var(--cream);color:#171816;text-shadow:none;transform:skew(-7deg);font-size:.9em}
+.yellow{background:var(--gold);color:#121519;box-shadow:inset 0 -4px #bd771b;border:none;min-height:54px;font-size:25px}
+#drive{margin:clamp(14px,4vh,35px) 0 13px;width:min(31vw,310px);height:clamp(48px,8.5vh,70px);justify-content:space-between;padding-inline:23px}
+#drive svg{stroke-width:3.2}
+.record{gap:12px;color:#d2d1c9}
+.classic{position:absolute;bottom:var(--b);right:var(--r);gap:9px;font-size:18px;min-height:38px;text-shadow:0 1px 6px #000}
+dialog{background:#161b20;color:var(--cream);border:1px solid #ffffff40;border-top:4px solid var(--gold);border-radius:8px;padding:20px;width:min(410px,93%);max-height:calc(100dvh - var(--t) - var(--b));overscroll-behavior:contain;box-shadow:0 20px 60px #0008}
+dialog::backdrop{background:#060a10bc}
+dialog button{width:100%;margin-top:10px}
+h2{margin:0 0 14px;font-size:32px}
+p{line-height:1.45;color:#c6cace;font-size:15px;margin:12px 0}
+p b{color:var(--gold)}
+.line{justify-content:space-between;padding:9px 0;gap:8px;border-top:1px solid #fff2;font-size:15px}
+.line button{margin:0;min-width:115px;width:auto;font-size:18px}
+.line button[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
+#play,#play *{touch-action:none}
+#hud{pointer-events:none}
+#hud button,#steer{pointer-events:auto}
+.top{position:absolute;top:var(--t);left:var(--l);right:var(--r);gap:10px;align-items:flex-start}
+#timing,#speed,#map,#message{background:#0a0f15de;border-radius:5px;box-shadow:0 2px 7px #0004}
+#timing{padding:9px 12px;border-left:3px solid var(--gold);letter-spacing:.01em;font-size:15px}
+#timing small{display:block;color:#babfc1;font-size:11px;margin-top:4px}
+#map{width:clamp(93px,15vw,146px);margin-left:auto}
+#message{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--t) + 68px);padding:9px 13px;white-space:nowrap;text-align:center}
+#steer,#pedals,#speed{position:absolute;bottom:var(--b)}
+#steer{display:flex;justify-content:space-between;align-items:center;background:#0d111bc7;border:2px solid #ddd9;border-radius:100px;width:clamp(180px,30vw,315px);height:clamp(76px,19vh,118px);left:var(--l);padding:0 12px;box-shadow:0 4px 12px #0004}
+#knob{position:absolute;display:grid;place-items:center;top:4px;bottom:4px;aspect-ratio:1;background:#14191e;border:2px solid var(--gold);border-radius:50%;left:50%;transform:translateX(-50%);box-shadow:0 4px 10px #0006}
+#knob svg{width:80%;height:80%;stroke-width:3.45}
+#pedals{right:var(--r);width:clamp(208px,32vw,365px);height:clamp(130px,32vh,194px);display:grid;grid-template-columns:1fr 1fr;grid-template-rows:35% 1fr;gap:7px}
+#pedals button{padding:0;min-height:0;box-shadow:inset 0 -5px #0004,0 2px 10px #0005;border:2px solid #ffffff69;font-size:clamp(21px,5vh,32px);flex-direction:column;gap:4px}
+#pedals button>*{pointer-events:none}
+#pedals #hand{font-size:18px;background:#20242bea;grid-column:1/3}
+#pedals #brake{background:#9d2d20ef}
+#pedals #gas{background:#ffbf24f5;color:#201c13}
+#brake small{font:700 clamp(8px,1vw,11px) Arial}
+#pedals button.on{color:white;box-shadow:inset 0 0 0 2px #fff8;filter:brightness(1.2)}
+#pedals #gas.on{background:#f9d759;color:#181613}
+#speed{left:50%;transform:translateX(-50%);text-align:center;min-width:99px;padding:6px 11px}
+#speed b{font-size:34px}
+.track{background:#414448;height:4px;margin:5px 0 2px}
+.track i{display:block;background:var(--gold);height:100%;width:0}
+@media(orientation:portrait){
+ .photo{background:linear-gradient(0deg,#0c1014 0%,#0c101400 27%,#0c101400 83%,#0c101488),url('./braddock.webp') 78% center/auto 100% no-repeat;height:54%;top:7%;mask-image:linear-gradient(transparent,#000 14%,#000 81%,transparent)}
+ .brand{font-size:19px}
+ article{top:auto;bottom:calc(var(--b) + 15px);transform:none;right:var(--r)}
+ h1{font-size:min(19vw,9.9vh);line-height:.84;margin:.12em 0 .19em}
+ #drive{width:100%;min-height:48px;height:7vh;margin:2.5vh 0 14px}
+ .classic{bottom:calc(var(--b) + 4px);font-size:16px}
+ .over span,.record{font-size:11px}
+ #pedals{width:43vw;height:clamp(128px,19vh,176px);gap:6px}
+ #pedals #hand{font-size:16px}
+ #pedals button{font-size:21px}
+ #steer{width:45vw;height:clamp(74px,19vw,100px);padding:0 6px}
+ #speed{bottom:calc(var(--b) + 20vh + 9px);padding:4px 8px}
+ #speed b{font-size:27px}
+ #timing{font-size:12px;padding:8px}
+ .top{gap:6px}
+}
+@media(max-height:500px) and (orientation:landscape){
+ .photo{background-position:center,center,50% 53%}
+ .brand{font-size:17px}
+ h1{font-size:min(10vw,14.7vh)}
+ .over em{font-size:13px;padding:3px 8px}
+ article{top:55%}
+ #drive{min-height:44px;height:12.5vh;margin:3vh 0 7px;font-size:22px}
+ .record,.over span{font-size:10px}
+ #message{top:var(--t);font-size:11px}
+ #pedals{height:clamp(110px,32vh,152px)}
+ #steer{height:clamp(68px,20vh,95px)}
+}
+
+@media(max-width:355px){.brand small{display:none}.brand{white-space:nowrap}#timing{font-size:11px}}
+@media(orientation:landscape) and (max-height:420px){
+ .photo{background-size:cover,cover,cover}
+ #message{font-size:10px;padding:7px}
+}
+@media(orientation:landscape) and (max-width:680px){
+ #message{top:calc(var(--t) + 54px)}
+ #steer{min-width:0;width:29vw}
+ #pedals{width:33vw}
+ #speed{min-width:0;bottom:calc(var(--b) + 78px);padding:3px 6px}
+ #speed b{font-size:24px}
+}

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#10131c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Project Apex • Rookie Park</title>
+<link rel="stylesheet" href="./game.css?v=4">
+<link rel="icon" href="./icon.svg">
+</head>
+<body>
+<main id="home"></main>
+<a href="./" id="yard-return" style="position:fixed;right:8px;bottom:2px;background:#10131c;color:#ffd12c;padding:6px;font:700 12px Arial;text-decoration:none">← Breaker's Yard</a><style>body:has(#race:not([hidden])) #yard-return{display:none}</style>
+<section id="race" hidden>
+  <canvas id="world" aria-label="Rookie Park race"></canvas>
+  <div id="hud">
+    <div class="row readouts"><b id="pos"></b><b id="lap"></b><time id="clock"></time><button aria-label="Pause" data-go="pause"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3h5v18H5zM14 3h5v18h-5z"/></svg></button></div>
+    <canvas id="mini" width="264" height="146"></canvas>
+    <div id="hint"></div>
+    <div id="mastery"><div id="sectors"></div><div id="grade" hidden></div></div>
+    <div id="lights"></div>
+    <div id="speed"><strong></strong> MPH<div><i></i></div></div>
+    <div id="pedals"><button id="brake" aria-label="Brake"><canvas width="240" height="56"></canvas></button><button id="gas" aria-label="Gas"><canvas width="240" height="56"></canvas></button></div>
+  </div>
+</section>
+<dialog id="panel"></dialog>
+<div id="warning" hidden>Storage unavailable • Session only</div>
+<script type="module" src="./game.js?v=4"></script>
+</body></html>

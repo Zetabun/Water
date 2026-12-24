@@ -1,6 +1,26 @@
+# Project Apex v0.5 · Breaker’s Yard
+
+[Drive the yard](https://zetabun.github.io/Water/car/) · [Play the original touring game](https://zetabun.github.io/Water/car/touring.html)
+
+Free drive is a single-car handling prototype on a 437 m circuit. The 1974 Braddock V8 is a fictional rear-wheel-drive saloon. Shove the four abandoned cars, slide through the bends and beat your saved lap. The cars begin stationary and move when hit. Opposing drivers, damage progression, salvage and the scrapyard economy are outside this handling build.
+
+- In landscape, steer with your left thumb and use Gas, Brake and Handbrake with your right. Press either side of the wheel or drag across it to adjust the steering angle. Lift to recentre.
+- Hold Brake past a standstill for reverse. Tap Handbrake as you turn to break rear grip.
+- Choose automatic acceleration or a fixed camera in Settings. Steering always remains manual.
+- Recover from the pause menu to straighten the car. Recovery voids the current lap until you cross the line. Restart resets the wrecks and session.
+- Keyboard controls are WASD or arrows, Space for the handbrake, R to recover and P or Escape to pause.
+
+WebGL 2 is required for the 3D yard. The internal render resolution and shadows adapt to sustained slow frames. The yard uses its own local storage key, `projectApex.yard.v5`, leaving the original career intact.
+
+Run locally with `python3 -m http.server 8000` from the repository root and open `http://localhost:8000/car/`. Run both test suites with `node --test car/*.test.js`. The new simulation is in `yard-physics.js`, the scene in `yard-view.js` and `yard-models.js`, and the controls and session in `yard.js`.
+
+Three.js r163 and Barlow Condensed are distributed locally with their respective licence files. The cover illustration and material textures were generated for the prototype. The car, circuit and obstacles are original 3D meshes constructed at runtime.
+
+---
+
 # Project Apex v0.4 · Rookie Park
 
-[Play on GitHub Pages](https://zetabun.github.io/Water/car/)
+[Play Rookie Park](https://zetabun.github.io/Water/car/touring.html)
 
 A mobile-first, two-lap touring car prototype. Choose Race, select one or two pedals, then start. Steering is automatic. Hold Gas, coast by letting go and hold Brake when the red signal appears. The brake overrides the accelerator. In one-pedal mode the car accelerates automatically when the brake is released. Holding the brake keeps the car rolling at about 16 mph. Lift your thumb or slide it off the pedal to accelerate again.
 
