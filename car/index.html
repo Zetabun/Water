@@ -8,12 +8,12 @@
 <title>Project Apex · Breaker’s Yard</title>
 <link rel="icon" href="./icon.svg">
 <link rel="preload" href="./grid.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./yard.css?v=6">
+<link rel="stylesheet" href="./yard.css?v=7">
 </head>
 <body>
 <main id="title">
   <div class="photo"></div>
-  <header><div class="brand"><i></i> PROJECT APEX <small>v0.6</small></div>
+  <header><div class="brand"><i></i> PROJECT APEX <small>v0.7</small></div>
     <div class="actions"><button class="square" data-act="help" aria-label="How to drive">?</button>
     <button class="square" data-act="options" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M3 6h5m4 0h9M3 12h10m4 0h4M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></button></div>
   </header>
@@ -50,6 +50,12 @@
         <text x="32" y="63" fill="#101317" stroke="none" text-anchor="middle">27</text>
         <path stroke="#fff" stroke-width="3" d="M11 10l6-2m30 0 6 2"/>
         <path stroke="#48180b" stroke-width="3" d="M11 103l6 1m30 0 6-1"/>
+        <g stroke-width="4" stroke="#fff">
+          <path data-lost="0" d="m1 18 13 13m0-13L1 31"/>
+          <path data-lost="2" d="m50 18 13 13m0-13L50 31"/>
+          <path data-lost="5" d="m1 80 13 13m0-13L1 93"/>
+          <path data-lost="7" d="m50 80 13 13m0-13L50 93"/>
+        </g>
       </svg>
       <small id="area">Body</small><b id="condition">Intact</b>
     </button>
@@ -68,6 +74,6 @@
   </div>
 </section>
 <dialog id="panel"></dialog>
-<script type="module" src="./yard.js?v=6"></script>
+<script type="module" src="./yard.js?v=7"></script>
 </body>
 </html>

@@ -179,3 +179,16 @@ p b{color:var(--gold)}
  dialog:has(.parts) h2{font-size:25px;margin-bottom:8px}
  .part{min-height:31px}
 }
+#damage [data-lost]{display:none}
+#damage .missing[data-lost]{display:block;filter:drop-shadow(0 1px 2px black)}
+#damage b{white-space:nowrap}
+[data-act=retire],[data-act=confirm-retire]{color:#ff967b;border-color:#f6866d88;background:#392322}
+@media(orientation:landscape) and (max-height:515px){
+ .compact:has([data-act=retire]) button.yellow{grid-column:auto}
+}
+@media(orientation:landscape) and (max-width:620px){
+ #message:not(.launch){font-size:10px;letter-spacing:0}
+}
+@media(orientation:portrait) and (max-width:380px){
+ #message:not(.launch){max-width:50vw;white-space:normal}
+}

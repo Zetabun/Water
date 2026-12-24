@@ -1,4 +1,4 @@
-import {tau,create,step,dt,resetCar,road,length,clamp,angle,laps,standings,numbers,drivers,zones,levels,severity} from './yard-physics.js?v=6'
+import {tau,create,step,dt,resetCar,road,length,clamp,angle,laps,standings,numbers,drivers,zones,levels,severity,retire} from './yard-physics.js?v=7'
 import {unlock,engine,stopSound,impactSound} from './sound.js?v=4'
 const $=q=>document.querySelector(q)
 const ui={panel:$('#panel'),play:$('#play'),title:$('#title'),screen:$('#screen'),map:$('#map')}
@@ -56,7 +56,7 @@ const aliases={KeyA:'ArrowLeft',KeyD:'ArrowRight',KeyW:'ArrowUp',KeyS:'ArrowDown
 window.addEventListener('keydown',e=>{
   if(state!=='play')return
   const k=aliases[e.code]||e.code
-  if(k==='Escape'||k==='KeyP'){e.preventDefault();pause();return}
+  if(k==='Escape'||k==='KeyP'){e.preventDefault();if(!e.repeat)pause();return}
   if(k==='KeyR'&&!e.repeat){recover();return}
   if(k.startsWith('Arrow')||k==='Space'){
     e.preventDefault()
@@ -91,15 +91,25 @@ function options(){
     '<p>Auto gas accelerates until you brake. Fixed camera keeps the same viewing angle as you steer.</p>'+button('back','Done',true),'back')
 }
 function help(){
-  modal('How to drive','<p><b>Steer</b> with your left thumb. Press either side or drag the wheel. Release to straighten up.</p><p><b>Gas</b> accelerates. Hold <b>Brake</b> through a stop to reverse. Tap the <b>Handbrake</b> while turning to swing the rear out.</p><p>Race four rivals over three laps. Tap the car diagram to pause and check damage. Recover keeps damage and voids the lap time. Choose Free drive in the main settings for solo practice.</p><p>Keyboard &nbsp; WASD or arrows · Space for handbrake · R to recover · P to pause.</p>'+button('back','Got it',true),'back')
+  modal('How to drive','<p><b>Steer</b> with your left thumb. Press either side or drag the wheel. Release to straighten up.</p><p><b>Gas</b> accelerates. Hold <b>Brake</b> through a stop to reverse. Tap the <b>Handbrake</b> while turning to swing the rear out.</p><p>Race four rivals over three laps. Tap the car diagram to pause and check damage. Recover keeps damage and voids the lap time. A severe corner hit can tear off a wheel. Two missing wheels disable the car. Pause to retire with a DNF or restart. Choose Free drive in the main settings for solo practice.</p><p>Keyboard &nbsp; WASD or arrows · Space for handbrake · R to recover · P to pause.</p>'+button('back','Got it',true),'back')
 }
 function pause(){
   if(state!=='play'&&state!=='pause')return
   state='pause';cancelAnimationFrame(raf);stopSound();release()
-  modal('Drive paused',button('resume','Resume',true)+button('damage','Damage report')+button('recover','Recover car')+button('options','Settings')+button('help','How to drive')+button('restart','Restart session')+button('home','Exit to menu'),'resume')
+  const disabled=race.player.lost>=2
+  const recoverButton=disabled?'':button('recover','Recover car')
+  const retireButton=race.racing?button('retire','Retire from race'):''
+  modal('Drive paused',button('resume','Resume',true)+button('damage','Damage report')+
+    recoverButton+button('options','Settings')+button('help','How to drive')+
+    button('restart','Restart session')+button('home','Exit to menu')+retireButton,'resume')
 }
 window.addEventListener('resize',release)
-window.addEventListener('blur',()=>{if(state==='play')pause()})
+// Mobile browser chrome and overlays can steal focus while the game
+// remains visible. Release stale keys, retaining captured touch pointers.
+// Only actual page hiding should automatically open the pause dialog.
+window.addEventListener('blur',()=>{
+  if(state==='play'&&keys.size){keys.clear();sync()}
+})
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='play')pause()})
 window.addEventListener('pagehide',()=>{if(state==='play')pause()})
 ui.screen.addEventListener('webglcontextlost',e=>{
@@ -107,6 +117,7 @@ ui.screen.addEventListener('webglcontextlost',e=>{
   modal('Graphics interrupted','<p>Reload to restart the session. Your best lap is saved.</p>'+button('reload','Reload',true),'reload')
 })
 function recover(){
+  if(race.player.lost>=2)return
   if(!resetCar(race)){notify('Track blocked',1);return}
   release();view(race,0,opts.fixed,true)
   notify(race.invalid?'Recovered · time void':'Ready',1.6)
@@ -119,7 +130,7 @@ async function start(){
   if(!view){
     state='loading';$('#drive').disabled=true;$('#drive').firstChild.textContent='Loading… '
     try{
-      const module=await import('./yard-view.js?v=6')
+      const module=await import('./yard-view.js?v=7')
       view=await module.build(ui.screen)
     }catch(error){
       console.error(error);home()
@@ -146,6 +157,14 @@ function action(id){
     case 'pause':pause();break
     case 'damage':report();break
     case 'results':results();break
+    case 'retire':
+      if(state==='pause'&&race.racing)modal('Retire from race?',
+        '<p>Your result will be <b>DNF</b>. You can still inspect the car and keep your saved best lap.</p>'+
+        button('back','Cancel',true)+button('confirm-retire','Confirm retirement'),'back')
+      break
+    case 'confirm-retire':
+      if(state==='pause'&&retire(race))results()
+      break
     case 'solo':opts.solo=!opts.solo;save();eventLabel();options();break
     case 'back':state==='pause'?pause():ui.panel.close();break
     case 'recover':recover();resume();break
@@ -169,7 +188,7 @@ function map(){
   ctx.fillStyle='#ffb525';ctx.fillRect(-1,-47,3,14)
   for(const o of race.cars.slice(1)){
     if(o.finish)continue
-    ctx.fillStyle='#f47853';ctx.beginPath();ctx.arc(o.x,o.y,3.7,0,tau);ctx.fill()
+    ctx.fillStyle=o.lost>=2?'#888':'#f47853';ctx.beginPath();ctx.arc(o.x,o.y,3.7,0,tau);ctx.fill()
   }
   const c=race.player
   ctx.translate(c.x,c.y);ctx.rotate(c.a)
@@ -179,44 +198,58 @@ function map(){
 const colours=['#69dfa2','#f5dc50','#ff962e','#ff5041','#e02268']
 const panels=[...document.querySelectorAll('[data-zone]')]
 const shortNames=['F left','Front','F right','L side','R side','R left','Rear','R right']
+const lostMarks=[...document.querySelectorAll('[data-lost]')]
+function damageLabel(c,i){
+  if(c.suspension[i]===1)return 'Wheel off'
+  if(c.suspension[i]>.32)return 'Bent hub'
+  if(i===1&&c.damage[i]>.47)return 'Power loss'
+  return levels[severity(c.damage[i])]
+}
 let lastCar,lastRevision,lastRecent
 function damageHUD(c){
   const recent=c.lastHit&&race.time-c.lastHit.time<1.65
   if(lastCar===c&&lastRevision===c.revision&&lastRecent===recent)return
   lastCar=c;lastRevision=c.revision;lastRecent=recent
-  const zone=recent?c.lastHit.zone:c.damage.indexOf(Math.max(...c.damage))
+  const zone=recent?c.lastHit.zone:c.failure?.zone??c.damage.indexOf(Math.max(...c.damage))
   const level=severity(c.damage[zone])
   panels.forEach((path,i)=>{
     path.style.fill=colours[severity(c.damage[i])]
     path.classList.toggle('impact',!!recent&&i===zone)
   })
   $('#area').textContent=level?shortNames[zone]:'Body'
-  $('#condition').textContent=levels[level]
+  for(const mark of lostMarks)mark.classList.toggle('missing',c.suspension[mark.dataset.lost]===1)
+  $('#condition').textContent=damageLabel(c,zone)
   $('#condition').style.color=colours[level]
-  $('#damage').ariaLabel='Damage report · '+(level?zones[zone]+' · ':'')+levels[level]
+  $('#damage').ariaLabel='Damage report · '+(level?zones[zone]+' · ':'')+damageLabel(c,zone)
 }
 function report(){
   const back=state==='results'?'results':state==='pause'?'back':'resume'
   if(state==='play')pause()
   const rows=race.player.damage.map((d,i)=>{
     const l=severity(d)
-    return '<button class="part" data-zone-index="'+i+'"><span>'+zones[i]+'</span><b style="color:'+colours[l]+'">'+levels[l]+'</b><strong>'+(d>0?Math.max(1,Math.round(d*100)):0)+'%</strong></button>'
+    return '<button class="part" data-zone-index="'+i+'"><span>'+zones[i]+'</span><b style="color:'+colours[l]+'">'+damageLabel(race.player,i)+'</b><strong>'+(d>0?Math.max(1,Math.round(d*100)):0)+'%</strong></button>'
   })
-  modal('Damage report','<div class="inspection"><div><canvas id="closeup" width="636" height="390"></canvas><small>Tap a part to inspect</small></div><div class="parts">'+rows.join('')+'</div></div>'+button(back,back==='resume'?'Resume':'Back',true),back)
+  modal('Damage report','<div class="inspection"><div><canvas id="closeup" width="636" height="390"></canvas><small id="inspect-status"></small></div><div class="parts">'+rows.join('')+'</div></div>'+button(back,back==='resume'?'Resume':'Back',true),back)
   const c=race.player
   const select=i=>{
     for(const row of ui.panel.querySelectorAll('.part'))row.setAttribute('aria-pressed',Number(row.dataset.zoneIndex)===i)
     view.inspect(c,$('#closeup'),i)
-    $('#closeup').ariaLabel=zones[i]+' · '+levels[severity(c.damage[i])]
+    const status=damageLabel(c,i),level=levels[severity(c.damage[i])]
+    $('#closeup').ariaLabel=zones[i]+' · '+level+' · '+status
+    $('#inspect-status').textContent=status===level?'Tap a part to inspect':level+' · '+status
   }
   for(const row of ui.panel.querySelectorAll('.part'))row.onclick=()=>select(Number(row.dataset.zoneIndex))
-  select(c.damage.indexOf(Math.max(...c.damage)))
+  select(c.failure?.zone??c.damage.indexOf(Math.max(...c.damage)))
 }
 function results(){
   state='results';release();stopSound()
-  const rows=standings(race).map((c,i)=>
-    '<div class="placing '+(c===race.player?'mine':'')+'"><b>'+(i+1)+'</b><span>#'+numbers[c.index]+' &nbsp; '+drivers[c.index]+'</span><time>'+(c.finish?fmt(c.finish):'Racing')+'</time></div>')
-  modal('Finished '+['1st','2nd','3rd','4th','5th'][race.rank-1],rows.join('')+
+  const rows=standings(race).map((c,i)=>{
+    const out=c.retired||c.lost>=2
+    const result=out?'DNF':c.finish?fmt(c.finish):'Racing'
+    return '<div class="placing '+(c===race.player?'mine':'')+'"><b>'+(out?'—':i+1)+'</b><span>#'+numbers[c.index]+' &nbsp; '+drivers[c.index]+'</span><time>'+result+'</time></div>'
+  })
+  const title=race.player.retired?'Retired · DNF':'Finished '+['1st','2nd','3rd','4th','5th'][race.rank-1]
+  modal(title,rows.join('')+
     button('restart','Race again',true)+button('damage','Damage report')+button('home','Exit to menu'),'home')
 }
 const bends=[[52,'Right'],[119,'Right'],[172,'Right'],[212,'Left'],[284,'Hairpin R']]
@@ -232,7 +265,7 @@ function hud(){
   $('#mph').textContent=Math.round(Math.hypot(c.vx,c.vy)*2.23694)
   $('#gear').textContent=c.forward<-.25?'R':c.forward<.25?'N':'D'
   $('#speed i').style.width=clamp(Math.abs(c.forward)/38*100,0,100)+'%'
-  $('#rank').textContent=race.racing?'P'+race.rank+'/'+race.cars.length:''
+  $('#rank').textContent=c.lost>=2?'OUT':race.racing?'P'+race.rank+'/'+race.cars.length:''
   $('#lap').textContent='LAP '+(race.racing?Math.min(laps,race.lap)+'/'+laps:race.lap)
   damageHUD(c)
   $('#clock').textContent=race.invalid?'VOID':fmt(race.time-race.lapStart)
@@ -240,7 +273,9 @@ function hud(){
   const bad=Math.abs(angle(c.a-road(race.s).a))>1.92&&c.forward>2
   const launch=race.racing&&(countdown>0||race.time<.75)
   $('#message').classList.toggle('launch',launch)
-  const msg=launch?(countdown?Math.ceil(countdown*dt):'Go!'):expires>race.time?popup:bad?'Wrong way':!race.time?'Hold gas to start':direction()
+  const failed=c.failure&&race.time-c.failure.time<2.25
+  const stopped=race.racing?'Disabled · Pause to retire':'Disabled · Pause to restart'
+  const msg=c.lost>=2?stopped:failed?shortNames[c.failure.zone]+' wheel off':launch?(countdown?Math.ceil(countdown*dt):'Go!'):expires>race.time?popup:bad?'Wrong way':!race.time?'Hold gas to start':direction()
   $('#message').hidden=!msg;$('#message').textContent=msg
   map()
 }

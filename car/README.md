@@ -1,4 +1,4 @@
-# Project Apex v0.6 · Breaker’s Yard
+# Project Apex v0.7 · Breaker’s Yard
 
 **Working on the code?** Read [AGENTS.md](AGENTS.md) before making changes.
 
@@ -6,8 +6,10 @@
 
 Race the 1974 Braddock V8 against four computer-controlled drivers for three laps of a 437 m circuit. All five cars use the same steering, tyre, braking and collision physics. The race ends when you cross the line. Cars still racing are listed in order of progress.
 
-- Tap the car diagram to pause and inspect the eight body zones. It highlights the recent impact, then shows the worst remaining damage. The report lists percentages and five severity levels from intact to critical. Tap a row to view the actual bodywork from that side. You can also open the report after finishing.
-- Hard impacts buckle panels, dent corners and bend wheels on all five cars. Damage is cosmetic in this version. New races start with fresh bodywork. Mechanical failures, write-offs, salvage and the scrapyard economy are still to come.
+- Tap the car diagram to pause and inspect the eight body zones. It highlights the latest impact, then prioritises a lost wheel or the worst remaining damage. A white cross marks each missing wheel. The report lists percentages and five severity levels from intact to critical. Tap a row to view the actual bodywork from that side. You can also open the report after finishing.
+- Damage affects all five cars. A hard front impact can reduce power. Wheel strikes can bend the hub, upset steering or tear the wheel away. A missing front wheel costs steering grip and braking, while rear damage reduces traction. You can limp on three wheels. Losing two disables the car. The detached wheels bounce and roll but cannot damage other cars.
+- Choose **Pause → Retire from race** and confirm to end with a DNF. Your best valid lap is kept. Inspect the damage, race again or return to the menu. Free drive has Restart session instead. A new session resets the car. Persistent repairs, salvage and the scrapyard economy are still to come.
+- Switching away from the page pauses play. Brief focus changes while the game remains visible no longer open the pause menu.
 - The follow camera looks into bends and pulls back with speed. Look for the turn direction and distance above the car. Choose Free drive under Event in the main settings for solo practice.
 - In landscape, steer with your left thumb and use Gas, Brake and Handbrake with your right. Press either side of the wheel or drag across it to adjust the steering angle. Lift to recentre.
 - Hold Brake past a standstill for reverse. Tap Handbrake as you turn to break rear grip.

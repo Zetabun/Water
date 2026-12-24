@@ -1,4 +1,4 @@
-import {numbers} from './yard-physics.js?v=6'
+import {numbers} from './yard-physics.js?v=7'
 import * as T from './three.js'
 const half=Math.PI/2
 const group=parent=>{const root=new T.Group();parent.add(root);return root}
@@ -127,6 +127,37 @@ function crush(body,damage){
     geo.computeVertexNormals();geo.computeBoundingSphere()
   }
 }
+function wheel(hub,k,detailed,rubber,rim,black,trim){
+  for(const [r,off,len,m] of [[.382,0,.256,rubber],[.259,.127,.023,rim],[.208,.14,.02,black],[.117,.16,.02,rim],[.054,.18,.02,trim]]){
+    tube(hub,m,0,0,k*off,r,len,22).rotation.x=half
+  }
+  if(detailed)for(let i=0;i<5;i++){
+    tube(hub,trim,Math.sin(i*1.257)*.086,Math.cos(i*1.257)*.086,k*.177,.015,.021,6).rotation.x=half
+  }
+  batch(hub)
+}
+
+// One shared mesh template, with at most four detached wheels per car.
+export function looseWheels(scene,tex){
+  const template=new T.Group(),pool=[]
+  wheel(template,1,true,mat(0x222021),mat(0x474342),mat(0x14171b),mat(0xa29e93))
+  return debris=>{
+    while(pool.length<debris.length){
+      const hub=template.clone(),shadow=blob(scene,tex.shadow,1.35,1.08,.045,.78)
+      scene.add(hub);pool.push({hub,shadow})
+    }
+    pool.forEach(({hub,shadow},i)=>{
+      const w=debris[i]
+      hub.visible=shadow.visible=!!w
+      if(!w)return
+      hub.position.set(w.x,w.h,w.y)
+      hub.rotation.set(-w.lean,-w.a,-w.spin,'YXZ')
+      shadow.position.set(w.x,.045,w.y)
+      shadow.material.opacity=.8/Math.max(1,2.5*w.h)
+    })
+  }
+}
+
 export function carModel(scene,tex,index){
   const root=group(scene),body=group(root),wheels=[]
   const numText=String(numbers[index]).padStart(2,'0')
@@ -135,8 +166,7 @@ export function carModel(scene,tex,index){
   const trim=mat(0xa29e93,null,70),hood=mat(0x363539,tex.asphalt,24)
   const glass=mat(0xffffff,tex.windows,55)
   glass.specular.set(0x191916)
-  const lamps=mat(0xa01b11),bulb=mat(0xeee4c5,null,60)
-  bulb.emissive.set(0xffdb9a).multiplyScalar(.62)
+  const lights=[]
   blob(root,tex.shadow,7,3.47,.048)
   box(body,black,0,.34,0,4.77,.28,1.8)
   for(const k of [-1,1]){
@@ -187,6 +217,8 @@ export function carModel(scene,tex,index){
     const bumper=box(body,trim,k*2.435,.406,0,.167,.196,1.956)
     bumper.rotation.x=k*.016
     box(body,black,k*2.452,.655,0,.063,.301,1.78)
+    const lamps=mat(0xa01b11),bulb=mat(0xeee4c5,null,60)
+    lights.push({lamps,bulb,side:k<0?0:2})
     box(body,lamps,-2.495,.67,k*.573,.037,.154,.5)
     for(let j=0;j<3;j++)box(body,black,-2.523,.67,k*(.462+j*.125),.019,.16,.023)
     for(let j=0;j<2;j++){
@@ -196,13 +228,15 @@ export function carModel(scene,tex,index){
     for(const x of [-1.51,1.51]){
       const hub=group(root)
       hub.position.set(x,.372,k*.96);wheels.push(hub)
-      for(const [r,off,len,m] of [[.382,0,.256,rubber],[.259,.127,.023,rim],[.208,.14,.02,black],[.117,.16,.02,rim],[.054,.18,.02,trim]]){
-        tube(hub,m,0,0,k*off,r,len,22).rotation.x=half
-      }
-      if(!index)for(let i=0;i<5;i++){
-        tube(hub,trim,Math.sin(i*1.257)*.086,Math.cos(i*1.257)*.086,k*.177,.015,.021,6).rotation.x=half
-      }
-      batch(hub)
+      wheel(hub,k,!index,rubber,rim,black,trim)
+      // A torn-off wheel leaves the brake and bent suspension behind.
+      const stub=group(root)
+      box(stub,rim,0,.01,-k*.16,.13,.112,.35)
+      tube(stub,trim,0,0,0,.17,.055,16).rotation.x=half
+      tube(stub,black,0,0,k*.036,.105,.05,12).rotation.x=half
+      tube(stub,rim,0,0,k*.086,.058,.09,10).rotation.x=half
+      batch(stub);stub.visible=false
+      hub.zone=(x>0?0:5)+(k>0?2:0);hub.stub=stub
     }
   }
   box(body,trim,-2.48,.859,0,.028,.041,1.746)
@@ -227,26 +261,44 @@ export function carModel(scene,tex,index){
     for(const k of [-1,1])quad(body,black,[-1.52,1.055,-.6*k],[-1.52,1.055,-.54*k],[-.88,h+.005,.6*k],[-.88,h+.005,.54*k])
   }
   batch(body)
-  let current,revision=0
+  let current,revision=0,sag=0,roll=0,pitch=0
   return c=>{
     root.visible=!!c
     if(!c)return
     if(current!==c||c.revision!==revision){
       if(c.revision||revision)crush(body,c.damage)
       current=c;revision=c.revision
+      sag=roll=pitch=0
       for(const hub of wheels){
         const side=hub.position.z<0?-1:1
-        const d=c.damage[(hub.position.x>0?0:5)+(side<0?0:2)]
-        hub.rotation.x=side*d*.19
-        hub.position.z=side*(.96-.16*d)
-        hub.position.x=Math.sign(hub.position.x)*(1.51-.26*d)
+        const axle=hub.zone<3?1:-1
+        const wear=c.suspension[hub.zone],d=c.damage[hub.zone],off=wear===1
+        hub.visible=!off;hub.stub.visible=off
+        hub.stub.position.set(axle*(1.51-.2*d),.189,side*.94)
+        hub.stub.rotation.x=side*.32
+        hub.position.z=side*(.96-.12*d)
+        hub.position.x=axle*(1.51-.22*d)
+        const drop=off?1:wear*.38
+        sag+=drop*.067;roll+=side*drop*.082;pitch-=axle*drop*.049
       }
     }
     root.position.set(c.x,.031,c.y);root.rotation.y=-c.a
-    body.rotation.x=c.roll;body.rotation.z=c.pitch
-    lamps.emissive.set(c.braking?0xff2815:0x340300)
+    body.position.y=-Math.min(.145,sag)
+    body.rotation.x=c.roll+roll;body.rotation.z=c.pitch+pitch
+    for(const {lamps,bulb,side} of lights){
+      const front=c.damage[side]+c.damage[1]*.33>.8
+      const rear=c.damage[5+side]+c.damage[6]*.33>.8
+      bulb.color.set(front?0x25211f:0xeee4c5)
+      bulb.emissive.set(front?0:0xffdb9a).multiplyScalar(.62)
+      lamps.color.set(rear?0x221b1a:0xa01b11)
+      lamps.emissive.set(rear?0:c.braking?0xff2815:0x340300)
+    }
     for(const hub of wheels){
-      hub.rotation.order='YXZ';hub.rotation.y=hub.position.x>0?-c.steer:0
+      if(!hub.visible)continue
+      const wear=c.suspension[hub.zone],side=Math.sign(hub.position.z)
+      hub.rotation.order='YXZ'
+      hub.rotation.x=side*(wear*.31+Math.sin(c.wheel)*wear*.075)
+      hub.rotation.y=(hub.zone<3?-c.steer:0)+side*wear*.125
       hub.rotation.z=-c.wheel
     }
   }

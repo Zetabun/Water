@@ -68,12 +68,13 @@ const grid=[[0,0],[9,-3.4,-1.6,21.5,16.7],[6.5,3.4,2.7,19.7,14.9],
 function body(index){
   const [s,d,lane,pace,corner]=grid[index],p=road(s,d)
   return {...p,index,s:wrap(s,total),d,progress:s,lane,pace,corner,aim:d,stuck:0,reverse:0,
+    retired:false,lost:0,suspension:Array(8).fill(0),failure:null,
     finish:0,vx:0,vy:0,w:0,mass:1,inertia:2.22,damage:Array(8).fill(0),revision:0,lastHit:null,
     wheel:0,steer:0,slip:0,roll:0,pitch:0,forward:0,braking:false}
 }
 export function create(racing=true){
   const player=body(0)
-  return {player,racing,cars:racing?[player,body(1),body(2),body(3),body(4)]:[player],rank:racing?3:1,
+  return {player,racing,debris:[],cars:racing?[player,body(1),body(2),body(3),body(4)]:[player],rank:racing?3:1,
     time:0,lapStart:0,laps:[],lap:1,progress:0,s:0,d:0,hit:null,contacts:0,invalid:false}
 }
 // Rejoin at the same distance, retaining both damage and race progress.
@@ -91,13 +92,73 @@ function straighten(sim,c){
   return false
 }
 export function resetCar(sim){
-  if(!straighten(sim,sim.player))return false
+  if(sim.player.finish||sim.player.retired||sim.player.lost>=2||!straighten(sim,sim.player))return false
   sim.d=sim.player.d;sim.invalid=sim.time>0;sim.hit=null
   return true
 }
+export const wheelZones=[0,2,5,7]
+export function retire(sim){
+  const c=sim.player
+  if(!sim.racing||c.finish||c.retired)return false
+  c.retired=true
+  sim.rank=null
+  return true
+}
+
+// A corner hit loads the upright. Crushing a bumper or scoring a door
+// can crease the wing without actually tearing a wheel off.
+function strikeWheel(sim,c,zone,force,nose){
+  if(force<5||c.suspension[zone]===1)return
+  const load=(force-5)*(.076-.021*nose)
+  const stress=c.suspension[zone]+load
+  const broken=stress>=1&&force>=10&&c.damage[zone]>=.85
+  c.suspension[zone]=broken?1:Math.min(.97,stress)
+  if(!broken)return
+  const side=zone===0||zone===5?-1:1
+  const x=zone<3?1.51:-1.51,z=side*1.1
+  const co=cos(c.a),si=sin(c.a),dx=x*co-z*si,dy=x*si+z*co
+  const kick=side*clamp(force*.26,3,7)
+  const vx=c.vx*.76-c.w*dy-si*kick,vy=c.vy*.76+c.w*dx+co*kick
+  sim.debris.push({x:c.x+dx,y:c.y+dy,h:.42,vx,vy,vh:clamp(force*.21,2,5.8),
+    a:Math.atan2(vy,vx),spin:c.wheel,lean:0,side,age:0,rest:false})
+  c.lost++
+  c.failure={zone,time:sim.time}
+}
+
+// Loose wheels keep their own momentum. Bounce off the ground and tyre
+// wall, bleed rolling speed, then fall flat. Debris cannot damage racers.
+function rollDebris(w){
+  if(w.rest)return
+  w.age+=dt
+  w.vh-=9.81*dt;w.h+=w.vh*dt
+  w.x+=w.vx*dt;w.y+=w.vy*dt
+  const speed=hypot(w.vx,w.vy)
+  w.spin+=speed*dt/.382
+  if(speed<3.8||w.age>3.1)w.lean=Math.min(Math.PI/2,w.lean+dt*(1.1+2*w.lean))
+  const floor=.036+.382*cos(w.lean)+.128*sin(w.lean)
+  if(w.h<floor){
+    w.h=floor
+    w.vh=w.vh<-.8?-w.vh*.44:0
+    const factor=Math.max(0,1-dt*(.25+(w.lean>1?2.8:0)+1.7/Math.max(.1,speed)))
+    w.vx*=factor;w.vy*=factor
+    if(w.lean>=Math.PI/2&&speed<.12)w.rest=true
+  }
+  for(const t of tyres){
+    if(abs(w.x-t.x)>1||abs(w.y-t.y)>1)continue
+    const dist=hypot(w.x-t.x,w.y-t.y)
+    if(dist>=t.r+.36||dist===0)continue
+    const nx=(w.x-t.x)/dist,ny=(w.y-t.y)/dist
+    w.x=t.x+nx*(t.r+.36);w.y=t.y+ny*(t.r+.36)
+    const toward=Math.min(0,w.vx*nx+w.vy*ny)
+    w.vx-=1.42*nx*toward;w.vy-=1.42*ny*toward
+    w.a=Math.atan2(w.vy,w.vx)
+  }
+}
+
 // Project the contact and its normal into body coordinates. Neighbouring
 // panels share part of a corner impact. Low speed rubbing is harmless.
-function dent(c,x,y,nx,ny,force,time){
+function dent(sim,c,x,y,nx,ny,force){
+  const time=sim.time
   if(force<2.4)return
   const co=cos(c.a),si=sin(c.a),dx=x-c.x,dy=y-c.y
   const u=dx*co+dy*si,v=dy*co-dx*si
@@ -116,6 +177,7 @@ function dent(c,x,y,nx,ny,force,time){
   }else if(primary===corner){
     apply(end+1,.19+.52*nose);apply(flank,.38*(1-nose))
   }else if(abs(u)>.55)apply(corner,.32)
+  if(primary===corner)strikeWheel(sim,c,corner,force,nose)
   c.lastHit={time,zone:primary,force,x,y}
   c.revision++
 }
@@ -162,7 +224,15 @@ function drive(c,u,d){
   const co=cos(c.a),si=sin(c.a)
   let f=c.vx*co+c.vy*si,l=-c.vx*si+c.vy*co
   const speed=abs(f),loose=clamp((abs(d)-width+.65)/1.2,0,1)
-  const gas=!!u.gas,brake=!!u.brake,hand=!!u.hand
+  // A failed upright reduces contact on its own axle. Deflection before
+  // failure adds toe pull. Steering can still counter it on three wheels.
+  const mount=c.suspension
+  const wear=v=>v===1?1:Math.max(0,v-.32)*.46
+  const fl=wear(mount[0]),fr=wear(mount[2]),rl=wear(mount[5]),rr=wear(mount[7])
+  const frontLoss=fl+fr,rearLoss=rl+rr
+  const engineLoss=clamp((c.damage[1]-.47)/.53,0,1)*.28
+  const disabled=c.lost>=2
+  const gas=!disabled&&!!u.gas,brake=!disabled&&!!u.brake,hand=disabled||!!u.hand
   // Speed sensitive steering rack. Separate front/rear slip angles saturate
   // independently under braking, acceleration and rear wheel lock.
   const target=clamp(u.turn||0,-1,1)*(.075+.51/(1+(speed/11)**1.7))
@@ -170,22 +240,24 @@ function drive(c,u,d){
   const grip=1-.49*loose
   const stopping=brake&&f>0||gas&&f<0
   const drive=brake?(f>0?-12.5:-4.3):gas?(f<0?10:7.9*(1-(speed/42)**2)):0
-  const acc=drive*grip
+  const efficiency=stopping?1-.25*frontLoss-.16*rearLoss:(1-engineLoss)*(1-.35*rearLoss)
+  const acc=drive*grip*efficiency
   const front=clamp(.535-acc*.018,.4,.7)
   const steer=c.steer*sign(f)
   const slipF=steer-Math.atan2(l+1.39*c.w,Math.max(speed,3.6))
   const slipR=-Math.atan2(l-1.39*c.w,Math.max(speed,3.6))
-  const fy=front*grip*12.6*Math.tanh(slipF*9)*(stopping?.84:1)
-  const ry=(1-front)*grip*13.3*Math.tanh(slipR*10)*(hand?.16:gas?.97:1)
+  const fy=(1-.48*frontLoss)*front*grip*12.6*Math.tanh(slipF*9)*(stopping?.84:1)
+  const ry=(1-.41*rearLoss)*(1-front)*grip*13.3*Math.tanh(slipR*10)*(hand?.16:gas?.97:1)
   const damping=clamp((5-speed)/5,0,1)
   const lateral=fy+ry
   // Blend to rolling geometry at parking speed to avoid oscillating slip.
-  const yaw=(fy-ry)*1.39/2.32-c.w*(hand?.31:.66)
+  const pull=(fr-fl+.48*(rr-rl))*sign(f)*clamp(speed/9,0,1)
+  const yaw=(fy-ry)*1.39/2.32-c.w*(hand?.31:.66)+pull*(stopping?.85:.35)
   c.w=clamp(c.w+yaw*dt,-3.6,3.6)
-  c.w+=(f*Math.tan(c.steer)/2.78-c.w)*damping*11*dt
+  c.w+=(f*Math.tan(c.steer)*(1-.45*frontLoss)/2.78-c.w)*damping*11*dt
   l=(l+dt*lateral)*Math.exp(-dt*(damping*12+loose*1.65+.1))
   f=clamp(f+acc*dt,-8.3,43)
-  f=approach(f,0,dt*(.37+.00135*f*f+loose*(2.3+.015*f*f)+(hand?5.9:0)+abs(fy*sin(c.steer))))
+  f=approach(f,0,dt*(.37+.00135*f*f+(frontLoss+rearLoss)*(.8+.009*speed*speed)+loose*(2.3+.015*f*f)+(hand?5.9:0)+abs(fy*sin(c.steer))))
   c.vx=f*co-l*si;c.vy=f*si+l*co
   c.forward=f;c.braking=brake||hand;c.wheel+=f*dt/.365
   c.roll+=(-lateral*.006-c.roll)*dt*8
@@ -213,8 +285,8 @@ function resolve(sim,a,b,hit){
   a.x+=nx*fix*ia;a.y+=ny*fix*ia
   if(b){b.x-=nx*fix*ib;b.y-=ny*fix*ib}
   if(closing<=0)return
-  dent(a,x,y,nx,ny,closing,sim.time)
-  if(b)dent(b,x,y,-nx,-ny,closing,sim.time)
+  dent(sim,a,x,y,nx,ny,closing)
+  if(b)dent(sim,b,x,y,-nx,-ny,closing)
   const j=closing*(b?1.24:1.34)/(ia+ib+ra*ra/a.inertia+(b?rb*rb/b.inertia:0))
   const tangent=clamp((vy*nx-vx*ny)*.16,-j*.38,j*.38)
   const jx=nx*j+ny*tangent,jy=ny*j-nx*tangent
@@ -255,11 +327,12 @@ function collide(sim){
   }
 }
 export function step(sim,u={}){
-  if(sim.player.finish||(!sim.racing&&!sim.time&&!u.gas&&!u.brake))return
+  if(sim.player.finish||sim.player.retired||(!sim.racing&&!sim.time&&!u.gas&&!u.brake))return
   sim.time+=dt
+  for(const w of sim.debris)rollDebris(w)
   for(const car of sim.cars){
     if(car.finish)continue
-    drive(car,car===sim.player?u:pilot(sim,car),car.d)
+    drive(car,car.lost>=2?{}:car===sim.player?u:pilot(sim,car),car.d)
     car.x+=dt*car.vx;car.y+=dt*car.vy;car.a+=dt*car.w
   }
   collide(sim)
@@ -269,10 +342,10 @@ export function step(sim,u={}){
     const diff=wrap(p.s-car.s+total/2,total)-total/2
     car.progress+=diff;car.s=p.s;car.d=p.d
     const crossing=(line)=>sim.time-dt*(car.progress-line)/Math.max(.0001,diff)
-    if(sim.racing&&!car.finish&&car.progress>=laps*total)car.finish=crossing(laps*total)
+    if(sim.racing&&car.lost<2&&!car.finish&&car.progress>=laps*total)car.finish=crossing(laps*total)
     if(car===sim.player){
       sim.s=p.s;sim.d=p.d;sim.progress=car.progress
-      if(car.progress>=sim.lap*total){
+      if(car.lost<2&&car.progress>=sim.lap*total){
         const when=crossing(sim.lap*total)
         if(!sim.invalid)sim.laps.push(when-sim.lapStart)
         sim.lapStart=when;sim.lap++;sim.invalid=false
@@ -282,5 +355,7 @@ export function step(sim,u={}){
   sim.rank=standings(sim).indexOf(sim.player)+1
 }
 export function standings(sim){
-  return [...sim.cars].sort((a,b)=>a.finish&&b.finish?a.finish-b.finish:a.finish?-1:b.finish?1:b.progress-a.progress)
+  const out=c=>Number(c.retired||c.lost>=2)
+  return [...sim.cars].sort((a,b)=>out(a)-out(b)||
+    (a.finish&&b.finish?a.finish-b.finish:a.finish?-1:b.finish?1:b.progress-a.progress))
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {angle,create,step,dt,resetCar,road,nearest,length,levels,severity} from './yard-physics.js'
+import {angle,create,step,dt,resetCar,road,nearest,length,levels,severity,retire,standings} from './yard-physics.js'
 function run(s,n,inputs){for(let i=0;i<n;i++)step(s,inputs)}
 function lap(s,v){
   const start=s.laps.length,time=s.time,p=s.player
@@ -165,4 +165,90 @@ test('recovery uses the open lane between two cars without changing race distanc
   assert.equal(p.progress,0)
   assert.equal(p.d,0)
   assert.equal(p.a,0)
+})
+
+// Drive another car into a chosen wheel arch on the straight.
+function strike(s,zone,speed){
+  const c=s.player,b=s.cars[1],x=zone<3?1.52:-1.52,side=zone===0||zone===5?-1:1
+  s.cars.length=2
+  Object.assign(c,road(0),{vx:0,vy:0,w:0})
+  Object.assign(b,road(x,3.51*side),{a:-side*Math.PI/2,vx:0,vy:-speed*side,w:0,s:x,progress:x})
+  step(s)
+}
+test('a hard wheel strike tears off only that corner and the loose tyre bounces and settles',()=>{
+  for(const zone of [0,2,5,7]){
+    const s=create(),c=s.player
+    strike(s,zone,23)
+    assert.equal(c.failure.zone,zone)
+    assert.equal(c.suspension[zone],1)
+    assert.equal(c.lost,1)
+    assert.equal(s.debris.length,1)
+    const w=s.debris[0],start=w.h
+    s.cars=[c]
+    run(s,24,{})
+    assert.ok(w.h>start&&w.spin>0)
+    assert.ok(resetCar(s))
+    assert.equal(c.suspension[zone],1)
+    run(s,1200,{})
+    assert.ok(w.rest&&w.h<.18&&Number.isFinite(w.x+w.y))
+  }
+})
+test('bent suspension accumulates wear, weak hits never detach and one wheel cannot detach twice',()=>{
+  const s=create(),c=s.player
+  strike(s,2,11)
+  assert.ok(c.suspension[2]>.32&&c.suspension[2]<1)
+  for(const v of [8,8,8,8]){
+    run(s,24,{})
+    strike(s,2,v)
+    assert.equal(c.lost,0)
+  }
+  for(const v of [11,25]){
+    run(s,24,{})
+    strike(s,2,v)
+    assert.equal(c.lost,1)
+    assert.equal(s.debris.length,1)
+  }
+})
+test('front damage reduces acceleration, suspension loss pulls towards the damaged side',()=>{
+  const drive=(front,zone)=>{
+    const s=create(false),c=s.player
+    c.damage[1]=front
+    if(zone!==null){c.suspension[zone]=1;c.lost=1}
+    run(s,240,{gas:true})
+    return c
+  }
+  const stock=drive(0,null),motor=drive(1,null),left=drive(0,0),right=drive(0,2)
+  assert.ok(motor.forward<stock.forward*.8&&motor.forward>0)
+  assert.ok(left.forward<stock.forward&&left.forward>0)
+  assert.ok(left.a<0&&right.a>0&&Math.abs(left.a+right.a)<1e-6)
+})
+test('two wheel failures disable drive and recovery while leaving a wreck on the circuit',()=>{
+  const s=create(),c=s.player
+  strike(s,0,23);run(s,24,{});strike(s,7,23)
+  assert.equal(c.lost,2)
+  assert.equal(resetCar(s),false)
+  assert.equal(standings(s).at(-1),c)
+  s.cars=[c]
+  run(s,600,{gas:true})
+  assert.ok(Math.hypot(c.vx,c.vy)<.1)
+  assert.equal(c.finish,0)
+  const restart=create()
+  assert.equal(restart.player.lost+restart.debris.length,0)
+})
+test('retirement freezes an unfinished race without inventing a finish time or a place',()=>{
+  const s=create()
+  run(s,200,{gas:true})
+  const before=s.time
+  assert.equal(retire(s),true)
+  assert.equal(retire(s),false)
+  run(s,500,{gas:true})
+  assert.equal(s.time,before)
+  assert.equal(s.player.finish,0)
+  assert.equal(s.rank,null)
+  assert.equal(standings(s).at(-1),s.player)
+  assert.equal(resetCar(s),false)
+  assert.equal(retire(create(false)),false)
+  const finished=create()
+  finished.player.finish=80
+  assert.equal(retire(finished),false)
 })

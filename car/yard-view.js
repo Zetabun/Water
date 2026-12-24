@@ -1,6 +1,6 @@
 import * as T from './three.js'
-import {tau,road,length,tyres,angle,clamp,width} from './yard-physics.js?v=6'
-import {mesh,mat,artwork,box,carModel,batch} from './yard-models.js?v=6'
+import {tau,road,length,tyres,angle,clamp,width,wheelZones} from './yard-physics.js?v=7'
+import {mesh,mat,artwork,box,carModel,batch,looseWheels} from './yard-models.js?v=7'
 
 const {sin,cos,PI}=Math
 const loader=new T.TextureLoader()
@@ -186,6 +186,17 @@ function effects(scene,tex){
         seen.set(car,h)
         for(let j=0;j<10;j++)emit(h.x,h.y,true,false)
       }
+      if(smokeClock>.09&&car.lost&&Math.abs(car.forward)>2){
+        for(const i of wheelZones){
+          if(car.suspension[i]!==1)continue
+          const x=i<3?1.36:-1.36,z=i===0||i===5?-.95:.95
+          for(let j=0;j<3;j++){
+            emit(car.x+cos(car.a)*x-sin(car.a)*z,car.y+sin(car.a)*x+cos(car.a)*z,true,false)
+            const o=particles[(n-1)%particles.length]
+            o.position.y=.15;o.vy*=.55;o.vx*=.42;o.vz*=.42
+          }
+        }
+      }
       if(smokeClock>.09&&Math.max(d[0],d[1],d[2])>=.76){
         emit(car.x+cos(car.a)*1.5,car.y+sin(car.a)*1.5,false,false)
         const o=particles[(n-1)%particles.length]
@@ -197,12 +208,13 @@ function effects(scene,tex){
       const next=[-1,1].map(side=>[c.x-1.51*cos(c.a)-side*.94*sin(c.a),c.y-1.51*sin(c.a)+side*.94*cos(c.a)])
       clock+=dt
       if(clock>.038){
-        for(const [x,y] of next)emit(x,y,false,Math.abs(sim.d)>width)
+        next.forEach(([x,y],i)=>{if(c.suspension[5+i*2]!==1)emit(x,y,false,Math.abs(sim.d)>width)})
         clock=0
       }
       if(!last)last=next
       if(Math.hypot(next[0][0]-last[0][0],next[0][1]-last[0][1])>.24){
         next.forEach(([x,y],i)=>{
+          if(c.suspension[5+i*2]===1)return
           const [a,b]=last[i],dist=Math.hypot(x-a,y-b)
           dummy.position.set((x+a)/2,.056,(y+b)/2)
           dummy.rotation.set(-PI/2,-Math.atan2(y-b,x-a),0,'YXZ')
@@ -259,6 +271,7 @@ export async function build(canvas){
   circuit(scene,tex)
   const playerGroup=new T.Group()
   scene.add(playerGroup)
+  const debris=looseWheels(scene,tex)
   const cars=Array.from({length:5},(_,i)=>carModel(i?scene:playerGroup,tex,i))
   // Reuse the actual body mesh and WebGL context for paused inspections.
   const bay=new T.Scene(),inspection=new T.OrthographicCamera(-3.18,3.18,1.95,-1.95,.1,30)
@@ -351,6 +364,7 @@ export async function build(canvas){
         fn(age<1.4?{...car,...road(car.s+age*18,car.d)}:null)
       }else fn(car)
     })
+    debris(sim.debris)
     fx(sim,delta,reset)
     renderer.render(scene,camera)
   }
