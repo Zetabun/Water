@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tidekeep · Salvage & sail</title>
+<meta name="theme-color" content="#0b192c">
+<meta name="description" content="Haul salvage, build your fleet and light the way home across eight seas in this pixel art idle game.">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="app">
+<header><h1><span id="logo"></span>TIDE<span>KEEP</span></h1>
+<button data-act="log" aria-label="Captain’s log" title="Captain’s log"></button>
+<button data-act="sound" aria-label="Sound" title="Sound"></button>
+<button data-act="settings" aria-label="Settings and help" title="Settings and help"></button>
+</header>
+<main>
+<section id="port">
+<div class="frame">
+<div id="view">
+<canvas id="sea" width="320" height="176" aria-label="Your salvage tug and harbour"></canvas>
+<button id="location" data-act="chart" title="Sea chart"></button>
+<button id="sweep" data-act="sonar" hidden></button>
+<button id="cargo" data-act="crate" aria-label="Open floating cargo" hidden></button>
+<div id="pop"></div>
+</div>
+<div class="bank"><span id="goldIcon"></span><div><small>Gold</small><strong id="gold">0</strong></div><div class="right"><small>Fleet income</small><strong id="rate">0/s</strong></div></div>
+</div>
+<button id="haul" class="action" data-act="haul"><span id="hook"></span><span><b>Haul salvage</b><small id="amount"></small></span><span id="hint">Tap or hold</span><i id="rush"></i></button>
+<section id="guide" class="panel"></section>
+</section>
+<section class="panel" id="shop">
+<nav id="tabs" aria-label="Harbour activities"></nav>
+<div id="list"></div>
+</section>
+</main>
+</div>
+<button id="back" data-act="back"></button>
+<div id="toast" role="status"></div>
+<dialog id="modal"><div id="sheet"></div></dialog>
+<input id="file" type="file" accept=".json,application/json" hidden>
+<script type="module" src="./main.js"></script>
+</body></html>
