@@ -192,3 +192,11 @@ p b{color:var(--gold)}
 @media(orientation:portrait) and (max-width:380px){
  #message:not(.launch){max-width:50vw;white-space:normal}
 }
+#event{background:#12181fea;min-height:36px;border:1px solid #ffffff70;padding:0 12px;font-size:17px}
+.circuits{display:flex;gap:10px}
+.circuits .course{flex:1;flex-direction:column;margin:0;font-size:18px;padding:12px 3px;gap:6px}
+.circuits svg{width:88px;height:46px;stroke-width:8px}
+.circuits small{font:700 12px monospace}
+.course[aria-pressed=true]{border-color:var(--gold);color:var(--gold);background:#382f22}
+#timing #weather{display:inline;font:700 10px monospace;color:#d3e9fa;margin-left:3px}
+@media(max-height:400px){#event{font-size:15px;min-height:31px}.circuits svg{height:30px}.circuits .course{padding:4px}}

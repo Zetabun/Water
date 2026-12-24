@@ -1,6 +1,6 @@
 import * as T from './three.js'
-import {tau,road,length,tyres,angle,clamp,width,wheelZones} from './yard-physics.js?v=8'
-import {mesh,mat,artwork,box,carModel,batch,looseWheels} from './yard-models.js?v=8'
+import {tau,renderPose,angle,clamp,width,wheelZones} from './yard-physics.js?v=9'
+import {mesh,mat,artwork,box,carModel,batch,looseWheels} from './yard-models.js?v=9'
 
 const {sin,cos,PI}=Math
 const loader=new T.TextureLoader()
@@ -9,7 +9,7 @@ async function texture(file){
   map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=4
   return map
 }
-function strip(scene,m,from,to,a,b,y,repeat=6,curve=()=>0){
+function ribbon(road,scene,m,from,to,a,b,y,repeat=6,curve=()=>0){
   const n=Math.ceil((to-from)/.95)
   const pos=[],uv=[],indices=[]
   for(let j=0;j<=n;j++){
@@ -27,7 +27,10 @@ function strip(scene,m,from,to,a,b,y,repeat=6,curve=()=>0){
   geo.setIndex(indices);geo.computeVertexNormals()
   return mesh(scene,geo,m)
 }
-function circuit(scene,tex){
+function circuit(scene,tex,track){
+  const {road,length,tyres,clearance,crossings}=track
+  const strip=(...args)=>ribbon(road,...args)
+  const eight=track.id==='eight'
   let seed=283
   const rand=()=>((seed=seed*16807%2147483647)/2147483647)
   const yard=new T.Group(),fixed=new T.Group()
@@ -36,7 +39,11 @@ function circuit(scene,tex){
   soil.map.repeat.set(37,29)
   mesh(yard,new T.PlaneGeometry(370,290),soil).rotation.x=-PI/2
   const tar=mat(0xd3cfd1,tex.asphalt,5)
-  strip(yard,tar,0,length,-width,width,.017,5.4)
+  // Raise the second diagonal a few millimetres to avoid coplanar flicker.
+  if(eight){
+    strip(yard,tar,0,length/2,-width,width,.017,5.4)
+    strip(yard,tar,length/2,length,-width,width,.024,5.4)
+  }else strip(yard,tar,0,length,-width,width,.017,5.4)
   const white=mat(0xece6ce),red=mat(0xc54c2d),black=mat(0x202126)
   const stripe=mat(0xdad5bf,tex.asphalt)
   const sign=artwork(512,180,(g,w,h)=>{
@@ -48,9 +55,18 @@ function circuit(scene,tex){
   })
   const boards=mat(0xffffff,sign)
   for(const k of [-1,1]){
-    strip(yard,mat(0x423932,tex.asphalt),0,length,k*11.66,k*12.9,.024)
-    strip(yard,white,0,length,k*8.05,k*8.22,.029)
-    strip(yard,stripe,0,length,k*8.27,k*8.47,.031)
+    const edge=mat(0x423932,tex.asphalt)
+    const runs=(m,d1,d2,height)=>{
+      let start=0
+      for(let i=0;i<length;i++){
+        if(eight&&clearance(i,k*d1)<(d1>11?12.25:9.3)){
+          if(i>start)strip(yard,m,start,i,k*d1,k*d2,height)
+          start=i+1
+        }
+      }
+      if(start<length)strip(yard,m,start,length,k*d1,k*d2,height)
+    }
+    runs(edge,11.66,12.9,.031);runs(white,8.05,8.22,.035);runs(stripe,8.27,8.47,.036)
     for(let s=0;s<length;s+=2.6){
       const bend=angle(road(s+5).a-road(s-5).a)
       if(Math.abs(bend)>.08){
@@ -66,11 +82,31 @@ function circuit(scene,tex){
     }
   }
   const line=mat(0xe7e1d3)
-  for(let i=-15;i<15;i++)for(let j=0;j<3;j++)box(yard,(i+j)%2?line:black,j*.53,.038,-40+i*.53,.535,.008,.535)
-  for(let j=0;j<8;j++){
-    const p=road(-6-j*6,j%2?2.5:-2.5)
-    box(yard,white,p.x,.036,p.y,.13,.009,3)
-    for(const d of [-1.45,1.45])box(yard,white,p.x-.9,.036,p.y+d,1.9,.009,.1)
+  for(let i=-15;i<15;i++)for(let j=0;j<3;j++){
+    const p=road(j*.53,i*.53)
+    box(yard,(i+j)%2?line:black,p.x,.044,p.y,.535,.008,.535).rotation.y=-p.a
+  }
+  for(let j=0;j<(eight?2:8);j++){
+    const s=-6-j*6,d=j%2?2.5:-2.5,p=road(s,d)
+    box(yard,white,p.x,.04,p.y,.13,.009,3).rotation.y=-p.a
+    for(const gap of [-1.45,1.45]){
+      const q=road(s-.9,d+gap)
+      box(yard,white,q.x,.04,q.y,1.9,.009,.1).rotation.y=-q.a
+    }
+  }
+  // Approach arrows and warning stripes stop short of the shared tarmac.
+  const amber=mat(0xfdb62d)
+  for(const cross of crossings){
+    for(const offset of [-18,17]){
+      for(const k of [-1,1]){
+        const p=road(cross+offset,k*.68)
+        box(yard,amber,p.x,.043,p.y,2.3,.009,.38).rotation.y=-p.a+k*.7
+      }
+    }
+    for(let i=0;i<3;i++)for(const k of [-1,1]){
+      const p=road(cross-15+i,k*6.4)
+      box(yard,amber,p.x,.044,p.y,.39,.012,2.8).rotation.y=-p.a
+    }
   }
   const scuffs=mat(0x181819)
   scuffs.transparent=true;scuffs.opacity=.165;scuffs.depthWrite=false
@@ -106,7 +142,7 @@ function circuit(scene,tex){
   for(let s=2;s<length;s+=16){
     for(const side of [-1,1]){
       const p=road(s,side*(18+rand()*5))
-      if(side>0&&Math.abs(p.y)>6||rand()<.31)continue
+      if(eight?Math.abs(p.x)<39||rand()<.32:side>0&&Math.abs(p.y)>6||rand()<.31)continue
       const stack=rand()<.38?2:1
       for(let q=0;q<stack;q++){
         const m=pallet[Math.floor(rand()*pallet.length)]
@@ -122,7 +158,8 @@ function circuit(scene,tex){
     }
   }
   for(let s=0;s<length;s+=4){
-    const p=road(s,-15)
+    const p=road(s,eight&&s<length/2?15:-15)
+    if(eight&&Math.abs(p.x)<29)continue
     box(fixed,metal,p.x,1.78,p.y,.115,3.55,.115)
     for(const y of [1,2.92,3.51])box(fixed,metal,p.x,y,p.y,6,.065,.065).rotation.y=-p.a
     if(s%32===0){
@@ -132,7 +169,8 @@ function circuit(scene,tex){
     }
   }
   for(let s=6;s<length;s+=11){
-    const p=road(s,-33-rand()*17)
+    const p=road(s,(eight&&s<length/2?1:-1)*(33+rand()*17))
+    if(eight&&Math.abs(p.x)<42)continue
     const h=7+rand()*9
     box(fixed,pallet[Math.floor(rand()*pallet.length)],p.x,h/2,p.y,14,h,14)
     box(fixed,metal,p.x,h,p.y,14.5,.42,14.5)
@@ -140,11 +178,70 @@ function circuit(scene,tex){
   // A large painted grid marker in the infield.
   const name=artwork(1024,170,(g,w,h)=>{
     g.fillStyle='#1b1e20';g.fillRect(0,0,w,h);g.fillStyle='#f9b633'
-    g.font='italic 900 121px sans-serif';g.textAlign='center';g.fillText('BREAKER’S YARD',w/2,128,945)
+    g.font='italic 900 121px sans-serif';g.textAlign='center';g.fillText(eight?'CROSS FIRE':'BREAKER’S YARD',w/2,128,945)
   })
-  mesh(fixed,new T.PlaneGeometry(10.8,1.85),mat(0xffffff,name),0,2.5,-26).rotation.y=PI
-  for(const x of [-4,4])box(fixed,black,x,1.55,-25.93,.17,3.2,.17)
+  const banner=mat(0xffffff,name)
+  banner.side=T.FrontSide
+  for(const x of eight?[-48,48]:[0]){
+    const z=eight?0:-26
+    for(const side of [-1,1])mesh(fixed,new T.PlaneGeometry(10.8,1.85),banner,x,2.5,z+side*.17).rotation.y=side<0?PI:0
+    for(const dx of [-4,4])box(fixed,black,x+dx,1.55,z+.07,.17,3.2,.17)
+  }
   batch(fixed)
+  return tar
+}
+// One draw call for all rain streaks and another for bouncing paint chips.
+function atmosphere(scene){
+  const rainCount=1050
+  let rainTime=0
+  const drops=new T.BufferGeometry()
+  const xyz=new T.BufferAttribute(new Float32Array(6*rainCount),3)
+  drops.setAttribute('position',xyz)
+  const streaks=new T.LineSegments(drops,new T.LineBasicMaterial({color:0xcce8ff,transparent:true,opacity:.32,depthWrite:false}))
+  streaks.frustumCulled=false;scene.add(streaks)
+  const chips=new T.InstancedMesh(new T.BoxGeometry(.16,.045,.09),new T.MeshBasicMaterial(),64)
+  chips.frustumCulled=false;chips.count=0;scene.add(chips)
+  const matrix=new T.Object3D(),pool=[],seen=new WeakMap(),col=new T.Color()
+  const rand=Math.random
+  return (sim,delta,reset,low,reduced)=>{
+    streaks.visible=sim.weather==='rain'
+    const car=sim.player
+    if(streaks.visible){
+      rainTime+=delta
+      const count=reduced?180:low?470:rainCount
+      drops.setDrawRange(0,count*2)
+      for(let i=0;i<count;i++){
+        const y=24-((i*13.9123+rainTime*26)%24)
+        const x=((i*7.231+rainTime*4-car.x%48+72)%48)-24+car.x
+        const z=((i*11.871+rainTime*2-car.y%48+72)%48)-24+car.y
+        xyz.setXYZ(i*2,x,y,z);xyz.setXYZ(i*2+1,x-.135,y+.86,z-.065)
+      }
+      xyz.needsUpdate=true
+    }
+    if(reset)pool.length=0
+    for(const c of sim.cars){
+      const h=c.lastHit
+      if(!h||h===seen.get(c))continue
+      seen.set(c,h)
+      if(reset||reduced||h.force<4||sim.time-h.time>.18)continue
+      const n=Math.min(low?6:13,Math.ceil(h.force*.72))
+      for(let i=0;i<n&&pool.length<64;i++)pool.push({
+        x:h.x,z:h.y,y:.75,dx:rand()*10-5+c.vx*.28,dz:rand()*10-5+c.vy*.28,dy:rand()*6+.6,
+        life:1+rand(),size:.55+rand()*1.25,color:i%3?[0xffb42a,0xcc3f24,0x2977a9,0xeee6d7,0x369884][c.index]:0x252427})
+    }
+    for(let i=pool.length-1;i>=0;i--){
+      const p=pool[i]
+      if((p.life-=delta)<=0){pool.splice(i,1);continue}
+      p.dy-=16*delta;p.x+=delta*p.dx;p.y+=delta*p.dy;p.z+=delta*p.dz
+      if(p.y<.086){p.y=.086;p.dy*=-.32;p.dx*=.64;p.dz*=.64}
+      matrix.position.set(p.x,p.y,p.z)
+      matrix.rotation.set(p.y*4,p.life*5,p.y*7)
+      matrix.scale.setScalar(p.size*Math.min(1,p.life*3));matrix.updateMatrix()
+      chips.setMatrixAt(i,matrix.matrix);chips.setColorAt(i,col.set(p.color))
+    }
+    chips.count=pool.length
+    if(chips.count){chips.instanceMatrix.needsUpdate=true;chips.instanceColor.needsUpdate=true}
+  }
 }
 function effects(scene,tex){
   const count=560,marks=new T.InstancedMesh(new T.PlaneGeometry(1,1),
@@ -157,20 +254,26 @@ function effects(scene,tex){
     const obj=new T.Sprite(new T.SpriteMaterial({map:tex.puff,transparent:true,depthWrite:false}))
     obj.visible=false;scene.add(obj);return obj
   })
-  let n=0
+  // Reserve billows so a burst of spray or sparks cannot erase a plume.
+  const smoke=Array.from({length:18},()=>{
+    const obj=new T.Sprite(new T.SpriteMaterial({map:tex.cloud,transparent:true,depthWrite:false}))
+    obj.visible=false;scene.add(obj);return obj
+  })
+  const sprites=particles.concat(smoke)
+  let n=0,plume=0
   function emit(x,z,spark,soil){
     const o=particles[n++%particles.length]
-    o.visible=true;o.spark=spark;o.life=o.max=spark?.18+Math.random()*.23:.66+Math.random()*.4
+    o.visible=true;o.size=1;o.density=1;o.spark=spark;o.life=o.max=spark?.18+Math.random()*.23:.66+Math.random()*.4
     o.position.set(x,spark?.57:.21,z);o.vx=(Math.random()-.5)*(spark?16:2)
     o.vy=spark?2+Math.random()*6:.8;o.vz=(Math.random()-.5)*(spark?16:2)
     o.material.blending=spark?T.AdditiveBlending:T.NormalBlending
     o.material.color.set(spark?0xffa132:soil?0xc79d70:0xe0dfdb)
     o.material.rotation=Math.random()*PI
   }
-  return (sim,dt,reset)=>{
+  return (sim,dt,reset,low)=>{
     if(reset){
-      marks.count=cursor=0;last=null;hit=sim.hit
-      for(const o of particles)o.visible=false
+      marks.count=cursor=clock=smokeClock=0;last=null;hit=sim.hit
+      for(const o of sprites)o.visible=false
       return
     }
     const c=sim.player
@@ -197,10 +300,26 @@ function effects(scene,tex){
           }
         }
       }
-      if(smokeClock>.09&&Math.max(d[0],d[1],d[2])>=.76){
-        emit(car.x+cos(car.a)*1.5,car.y+sin(car.a)*1.5,false,false)
-        const o=particles[(n-1)%particles.length]
-        o.position.y=1.1;o.material.color.set(0x373634);o.vy=2
+      if(smokeClock>.09&&Math.abs(car.forward)>5){
+        const spray=sim.weather==='rain',dust=Math.abs(car.d)>width
+        if(spray||dust||car!==c&&car.slip>.25){
+          for(const k of low?[1]:[-1,1]){
+            emit(car.x-cos(car.a)*1.8-sin(car.a)*k*.87,car.y-sin(car.a)*1.8+cos(car.a)*k*.87,false,dust)
+            const puff=particles[(n-1)%particles.length]
+            puff.vx+=car.vx*.16;puff.vz+=car.vy*.16
+            puff.size=spray?1.9:1.35;puff.density=spray?.48:.85
+            if(spray&&!dust)puff.material.color.set(0xc3d3db)
+          }
+        }
+      }
+      if(smokeClock>.09&&(car.wrecked||Math.max(d[0],d[1],d[2])>=.56)){
+        const o=smoke[plume++%smoke.length]
+        o.visible=true;o.position.set(car.x+cos(car.a)*1.5,1.27,car.y+sin(car.a)*1.5)
+        o.material.color.set(car.wrecked?(plume%3?0x332e2b:0x98877b):0xb2a89e)
+        o.material.rotation=Math.random()*PI
+        o.vx=1.2+Math.random()*.9+car.vx*.34;o.vz=Math.random()-.5+car.vy*.34
+        o.vy=3.6+Math.random();o.life=o.max=1.7
+        o.size=car.wrecked?2.1:1.65;o.density=car.wrecked?1.7:1.15
       }
     }
     if(smokeClock>.09)smokeClock=0
@@ -224,14 +343,14 @@ function effects(scene,tex){
         marks.instanceMatrix.needsUpdate=true;last=next
       }
     }else last=null
-    for(const o of particles)if(o.visible){
+    for(const o of sprites)if(o.visible){
       o.life-=dt
       if(o.life<=0){o.visible=false;continue}
       o.position.x+=dt*o.vx;o.position.z+=dt*o.vz;o.position.y+=dt*o.vy
       if(o.spark)o.vy-=dt*18
       const progress=o.life/o.max
-      o.material.opacity=progress*(o.spark?1:.52)
-      o.scale.set(o.spark?.12:2.95-progress*2.3,o.spark?.53:2.55-progress*2,1)
+      o.material.opacity=progress*(o.spark?1:.52*o.density)
+      o.scale.set(o.spark?.12:o.size*(2.95-progress*2.3),o.spark?.53:o.size*(2.55-progress*2),1)
     }
   }
 }
@@ -267,8 +386,36 @@ export async function build(canvas){
     for(let i=0;i<d.length;i+=4)d[i]=d[i+1]=d[i+2]=Math.min(255,d[i]*.5+d[i+1]*.62)
     g.putImageData(pixels,0,0)
   })
-  const tex={earth,asphalt,steel,windows,primer,shadow:fade('#000'),puff:fade('#fff')}
-  circuit(scene,tex)
+  const cloud=artwork(128,128,g=>{
+    for(let i=0;i<36;i++){
+      const r=13+i%21,x=64+cos(i*2.4)*(i%30),y=64+sin(i*2.4)*(i%30)
+      const a=g.createRadialGradient(x,y,0,x,y,r)
+      a.addColorStop(0,'#ffffff9a');a.addColorStop(1,'#ffffff00')
+      g.fillStyle=a;g.fillRect(x-r,y-r,2*r,2*r)
+    }
+  })
+  const tex={cloud,earth,asphalt,steel,windows,primer,shadow:fade('#000'),puff:fade('#fff')}
+  const courses=new Map(),air=atmosphere(scene)
+  let current,poses
+  function prepare(sim){
+    current=sim;poses=sim.cars.map(()=>({}))
+    for(const {group} of courses.values())group.visible=false
+    if(!courses.has(sim.track)){
+      const group=new T.Group()
+      const tar=circuit(group,tex,sim.track)
+      scene.add(group);courses.set(sim.track,{group,tar})
+    }
+    const {group,tar}=courses.get(sim.track)
+    group.visible=true
+    const wet=sim.weather==='rain',mist=sim.weather==='haze'
+    scene.background.set(wet?0x738698:mist?0xc2c2b6:0xb5aea1)
+    scene.fog.color.copy(scene.background)
+    sky.intensity=wet?1.95:mist?1.76:1.42
+    sun.intensity=wet?1.35:mist?1.94:3.32
+    sun.color.set(wet?0xb4cced:mist?0xffecd3:0xffe3b6)
+    tar.color.set(wet?0x828b94:0xd3cfd1)
+    tar.shininess=wet?26:5;tar.specular.set(wet?0x777c85:0x232323)
+  }
   const playerGroup=new T.Group()
   scene.add(playerGroup)
   const debris=looseWheels(scene,tex)
@@ -313,9 +460,13 @@ export async function build(canvas){
     stationary=false
   }
   resize();window.addEventListener('resize',resize)
-  function render(sim,delta,fixed,reset=false){
-    const c=sim.player
-    if(!reset&&stationary&&!sim.time)return
+  function render(source,delta,fixed,reset=false,fraction=1){
+    if(current!==source)prepare(source)
+    const {road,length}=source.track
+    source.cars.forEach((car,i)=>renderPose(car,fraction,length,poses[i]))
+    const c=poses[0]
+    const sim={...source,player:c,cars:poses,s:c.s}
+    if(!reset&&stationary&&!sim.time&&sim.weather!=='rain')return
     stationary=!sim.time
     if(!low&&sim.time>.2){
       slow=clamp(slow+(delta>.033?1:-1),0,26)
@@ -339,6 +490,8 @@ export async function build(canvas){
     heading+=clamp(angle(desired-heading)*rate,-delta*2.4,delta*2.4)
     zoom+=(Math.min(1,speed/25)-zoom)*rate
     const dist=(portrait?34:22.5)*(1+zoom*.39)
+    // Preserve the driver's sightline when the camera pulls back.
+    scene.fog.density=(sim.weather==='haze'?.021:sim.weather==='rain'?.014:.0095)*Math.min(1,26/dist)
     const elevation=fixed?.863:portrait?.674:.552
     const lead=(fixed?3:portrait?5:4.6)+zoom*(fixed?1.6:portrait?3.2:2.8)
     const along=c.forward<0?clamp(1+c.forward*.27,-.7,1):1
@@ -350,10 +503,10 @@ export async function build(canvas){
     const bound=portrait?Math.min(2.1,dist*camera.aspect*.12):dist*.145
     const excess=across-clamp(across,-bound,bound)
     focus.x+=sin(heading)*excess;focus.z-=cos(heading)*excess
-    const shake=sim.hit&&!reduced?Math.max(0,1-(sim.time-sim.hit.time)*4.1)*Math.min(.29,sim.hit.force*.017):0
+    const shake=sim.hit&&!reduced?Math.max(0,1-(sim.time-sim.hit.time)*4.1)*Math.min(.145,Math.max(0,sim.hit.force-4)*.011):0
     camera.position.set(focus.x-dist*cos(heading)*cos(elevation),dist*sin(elevation)+shake*sin(sim.time*107),focus.z-dist*sin(heading)*cos(elevation))
     camera.lookAt(focus.x+shake*cos(sim.time*132),.23,focus.z)
-    const x=Math.round(c.x*8)/8,z=Math.round(c.y*8)/8
+    const x=c.x,z=c.y
     sun.target.position.set(x,0,z);sun.position.set(x+24,28,z-31)
     marker.position.set(c.x,2.32,c.y)
     marker.scale.set(dist*.043,dist*.029,1)
@@ -361,11 +514,13 @@ export async function build(canvas){
       const car=sim.cars[i]
       if(car?.finish&&i){
         const age=sim.time-car.finish
-        fn(age<1.4?{...car,...road(car.s+age*18,car.d)}:null)
+        if(age<1.4)Object.assign(car,road(car.s+age*18,car.d))
+        fn(age<1.4?car:null)
       }else fn(car)
     })
     debris(sim.debris)
-    fx(sim,delta,reset)
+    fx(sim,delta,reset,low)
+    air(sim,delta,reset,low,reduced)
     renderer.render(scene,camera)
   }
   const projected=new T.Vector3()

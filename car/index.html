@@ -8,18 +8,18 @@
 <title>Project Apex · Breaker’s Yard</title>
 <link rel="icon" href="./icon.svg">
 <link rel="preload" href="./grid.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./yard.css?v=8">
-<link rel="stylesheet" href="./hq.css?v=8">
+<link rel="stylesheet" href="./yard.css?v=9">
+<link rel="stylesheet" href="./hq.css?v=9">
 </head>
 <body>
 <main id="title">
   <div class="photo"></div>
-  <header><div class="brand"><i></i> PROJECT APEX <small>v0.8</small></div>
+  <header><div class="brand"><i></i> PROJECT APEX <small>v0.9</small></div>
     <div class="actions"><button class="square" data-act="help" aria-label="How to drive">?</button>
     <button class="square" data-act="options" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M3 6h5m4 0h9M3 12h10m4 0h4M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></button></div>
   </header>
   <article>
-    <div class="over"><em id="mode">RACE</em><span id="event">3 LAPS · 5 CARS</span></div>
+    <div class="over"><em id="mode">RACE</em><button id="event" data-act="courses" aria-haspopup="dialog">Figure of Eight ▾</button></div>
     <h1>BREAKER’S<br><strong>YARD</strong></h1>
     <div class="car"><b>27</b>1974 BRADDOCK V8</div>
     <button class="yellow" id="drive" data-act="drive">Start race <svg viewBox="0 0 24 24"><path d="m4 3 8 9-8 9m9-18 8 9-8 9"/></svg></button>
@@ -33,7 +33,7 @@
   <canvas id="screen" aria-label="Breaker’s Yard driving simulation"></canvas>
   <div id="hud">
     <div class="top">
-      <div id="timing"><span><b id="rank"></b><b id="lap"></b></span><small><time id="clock"></time> <span id="best"></span></small></div>
+      <div id="timing"><span><b id="rank"></b><b id="lap"></b> <small id="weather"></small></span><small><time id="clock"></time> <span id="best"></span></small></div>
       <canvas id="map" width="300" height="168" aria-label="Circuit map"></canvas>
       <button class="square" data-act="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 4v16M16 4v16" stroke-width="5"/></svg></button>
     </div>
@@ -78,6 +78,6 @@
   </div>
 </section>
 <dialog id="panel"></dialog>
-<script type="module" src="./yard.js?v=8"></script>
+<script type="module" src="./yard.js?v=9"></script>
 </body>
 </html>

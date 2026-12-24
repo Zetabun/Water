@@ -1,11 +1,13 @@
-# Project Apex v0.8 · Breaker’s Yard
+# Project Apex v0.9 · Breaker’s Yard
 
 **Working on the code?** Read [AGENTS.md](AGENTS.md) before making changes.
 
 [Drive the yard](https://zetabun.github.io/Water/car/) · [Play the original touring game](https://zetabun.github.io/Water/car/touring.html)
 
-Race the 1974 Braddock V8 against four computer-controlled drivers for three laps of a 437 m circuit. All five cars use the same steering, tyre, braking and collision physics. The race ends when you cross the line. Cars still racing are listed in order of progress.
+Race the 1974 Braddock V8 against four computer-controlled drivers for three laps. Two rivals will try to shove you off line when they get close. The other two look for a way past. All five cars use the same steering, tyre, braking and collision physics. The race ends when you cross the line. Cars still racing are listed in order of progress.
 
+- Tap the **track name** on the title screen or choose **Settings → Track & weather**. The new **Figure of Eight** is 419 m. Drive straight through the centre twice a lap and watch for cross traffic. If you turn onto the wrong arm, return to the junction or use **Pause → Recover car**. The original 437 m **Breaker’s Yard** keeps its own best lap.
+- Tap **Weather** to cycle between Random, Clear, Rain and Mist. Random picks conditions at the start of each session. Rain reduces grip, so brake earlier. Mist limits visibility. Watch the turn prompts and minimap.
 - Tap the car diagram to pause and inspect the eight body zones. It highlights the latest impact, then prioritises a lost wheel or the worst remaining damage. A white cross marks each missing wheel. The report lists percentages and five severity levels from intact to critical. Tap a row to view the actual bodywork from that side. You can also open the report after finishing.
 - Damage affects all five cars. A hard front impact can reduce power. Wheel strikes can bend the hub, upset steering or tear the wheel away. A missing front wheel costs steering grip and braking, while rear damage reduces traction. You can limp on three wheels. Losing two disables the car. The detached wheels bounce and roll but cannot damage other cars.
 - Choose **Pause → Retire from race** and confirm to end with a DNF. Your best valid lap is kept. Inspect the damage, race again or return to the menu. Free drive has Restart session instead. Retirement keeps damage earnings and sends unclaimed wrecks to Salvage. Exiting or restarting without a result forfeits unbanked rewards. Damage persists in races. Free drive always uses a fresh stock car.
@@ -28,6 +30,8 @@ Open **Scrapyard HQ** from the title screen. You start with £200, 20 scrap and 
 | Office | Adds 12% of the base finishing prize per level |
 | Tuning shop | Unlocks parts levels 2 and 3, then discounts parts by 20% |
 
+- **Tap the delivery truck** on the yard map or choose **Run crane**. Wait for the magnet to turn green over the wreck, then tap to lift it. Tap again when it turns green over the crusher. You can retry missed lifts and drops for free.
+- Your first delivery is waiting. Each race finish adds another. A successful drop earns 5 scrap plus 1 per Crusher level. The crane processes unclaimed race wrecks first, adding their normal scrap value to your reward. With an empty yard, you can practise for free.
 - **Customise** lets you rename the site, choose a colour and tap two buildings to swap their locations.
 - **Garage** lets you fix individual areas, repair everything, or improve the engine, tyres, armour and brakes. You can race a damaged car. Losing two wheels or exhausting body condition requires repairs. A free emergency patch is available if you cannot afford a full rebuild of a written-off car.
 - **Race** pays £85–£240 for position plus cash for damage you cause to rival cars. Completing a race gives at least 9 scrap. A DNF earns no finishing prize or finish scrap.

@@ -24,7 +24,7 @@ export function restore(raw){
   return {cash:integer(d.cash,1e9,200),scrap:integer(d.scrap,1e9,20),
     name:yardName(d.name)||'Breaker’s Yard',colour:integer(d.colour,3),order,
     buildings:levels('buildings'),parts:levels('parts'),damage:values('damage'),suspension,
-    starts:integer(d.starts),wins:integer(d.wins),finishes:integer(d.finishes),stock}
+    loads:integer(d.loads,1e9,1),starts:integer(d.starts),wins:integer(d.wins),finishes:integer(d.finishes),stock}
 }
 export const lost=p=>p.suspension.filter(v=>v===1).length
 export const condition=p=>Math.max(0,Math.ceil(100-20*sum(p.damage)))
@@ -116,8 +116,19 @@ export function settle(p,sim){
   const stock=sim.cars.filter(o=>o!==c&&o.wrecked&&!o.stripped).map(o=>o.index)
   p.stock.push(...stock)
   p.cash+=prize+bonus;p.scrap+=scrap;p.starts++
-  if(c.finish)p.finishes++
+  if(c.finish){p.finishes++;p.loads++}
   if(c.finish&&sim.rank===1)p.wins++
   sim.payout={prize,bonus,scrap,wrecks:stock.length}
   return true
+}
+// The crane processes the oldest waiting wreck first, then delivered metal.
+// Only a successful drop consumes a job. Empty yards allow unpaid practice.
+export const craneYield=p=>(p.stock.length?wreckYield(p):0)+(p.stock.length||p.loads?5+p.buildings[1]:0)
+export function crushLoad(p){
+  const amount=craneYield(p)
+  if(!amount)return 0
+  if(p.stock.length)p.stock.shift()
+  else p.loads--
+  p.scrap+=amount
+  return amount
 }

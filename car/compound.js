@@ -151,3 +151,26 @@ export function drawYard(canvas,profile,accent){
   shade.addColorStop(0,'#100d0a00');shade.addColorStop(1,'#100e0a99')
   rect(shade,0,0,720,456)
 }
+
+// A tappable truck appears in the lane when a delivery is ready. Its load
+// uses the colour of the next salvage job and disappears when the lot clears.
+export const wreckPaint=['#ef9733','#d55338','#3889cf','#6b747f','#3c9e88']
+export function deliveryTruck(p){
+  if(!p.loads&&!p.stock.length)return ''
+  const colour=wreckPaint[p.stock[0]||0]
+  return `<button class="tow" data-hq="crane" aria-label="Process delivery with the crane">
+    <svg viewBox="0 0 180 92" aria-hidden="true" stroke="none">
+      <ellipse fill="#140e0a99" cx="91" cy="75" rx="85" ry="10"/>
+      <path fill="#191d22" d="M5 57h163v15H5z"/>
+      <path fill="var(--accent)" d="M117 24h34l10 25 13 3v16h-57z"/>
+      <path fill="#1f2a33" d="M121 29h27l8 19h-35z"/>
+      <path fill="#738793" d="M123 30h22l5 6h-27z"/>
+      <path fill="#fff19a" d="M166 55h8v7h-8z"/>
+      <path fill="#9d8266" d="M5 54h114v7H5z"/>
+      <path fill="${colour}" d="M13 48V35l20-5 13-14h24l19 15 18 4v13z"/>
+      <path fill="#22282b" d="M37 30l12-11h19l13 12z"/>
+      ${[[31,48,9],[87,48,9],[27,71,11],[53,71,11],[143,71,11]].map(([x,y,r])=>
+        `<circle cx="${x}" cy="${y}" r="${r}" fill="#13161b"/><circle cx="${x}" cy="${y}" r="4" fill="#968d84"/>`).join('')}
+      <rect x="122" y="17" width="14" height="7" fill="#ff9900"/><circle class="beacon" cx="129" cy="20" r="11" fill="#ffe376aa"/>
+    </svg></button>`
+}

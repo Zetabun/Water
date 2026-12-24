@@ -1,4 +1,4 @@
-import {numbers} from './yard-physics.js?v=8'
+import {numbers} from './yard-physics.js?v=9'
 import * as T from './three.js'
 const half=Math.PI/2
 const group=parent=>{const root=new T.Group();parent.add(root);return root}
