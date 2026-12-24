@@ -1,3 +1,4 @@
+import {numbers} from './yard-physics.js?v=6'
 import * as T from './three.js'
 const half=Math.PI/2
 const group=parent=>{const root=new T.Group();parent.add(root);return root}
@@ -15,7 +16,7 @@ export function tube(root,m,x,y,z,r,l,n=16){
   return mesh(root,new T.CylinderGeometry(r,r,l,n),m,x,y,z)
 }
 // Batch rigid assemblies by material. Moving suspension and wheels have
-// their own coordinate frames. No CPU geometry rebuilding while driving.
+// their own coordinate frames. Bodywork updates only when damage changes.
 export function batch(parent){
   const byMat=new Map()
   for(const child of [...parent.children]){
@@ -62,16 +63,80 @@ export function blob(root,map,w,h,y,alpha=.89){
   plane.rotation.x=-half;plane.castShadow=plane.receiveShadow=false
   return plane
 }
+// Add deformation vertices to long panels only when the car first takes a
+// hit. Rebuild from the same rest pose every time, including after restart.
+function tessellate(geometry){
+  const {position,uv}=geometry.attributes
+  const points=[],coords=[]
+  const vertex=i=>[position.getX(i),position.getY(i),position.getZ(i),uv.getX(i),uv.getY(i)]
+  function split(a,b,c,depth){
+    if(depth<6){
+      const dist=(v,w)=>(v[0]-w[0])**2+(v[1]-w[1])**2+(v[2]-w[2])**2
+      const ab=dist(a,b),bc=dist(b,c),ca=dist(c,a)
+      if(Math.max(ab,bc,ca)>.1024){
+        if(bc>ab&&bc>=ca)[a,b,c]=[b,c,a]
+        else if(ca>ab)[a,b,c]=[c,a,b]
+        const mid=a.map((n,i)=>(n+b[i])*.5)
+        split(a,mid,c,depth+1);split(mid,b,c,depth+1)
+        return
+      }
+    }
+    for(const v of [a,b,c]){points.push(v[0],v[1],v[2]);coords.push(v[3],v[4])}
+  }
+  for(let i=0;i<position.count;i+=3)split(vertex(i),vertex(i+1),vertex(i+2),0)
+  const result=new T.BufferGeometry()
+  result.setAttribute('position',new T.Float32BufferAttribute(points,3))
+  result.setAttribute('uv',new T.Float32BufferAttribute(coords,2))
+  result.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(points.length).fill(1),3))
+  result.userData.rest=result.attributes.position.array.slice()
+  return result
+}
+const sat=v=>Math.max(0,Math.min(1,v))
+function crush(body,damage){
+  // Make a light dent legible at phone scale while capping full crush.
+  const zones=damage.map(v=>Math.pow(v,.72))
+  for(const part of body.children){
+    if(!part.geometry.userData.rest){
+      const old=part.geometry
+      part.geometry=tessellate(old);old.dispose()
+      part.material.vertexColors=true;part.material.needsUpdate=true
+    }
+    const geo=part.geometry,base=geo.userData.rest
+    const {position,color}=geo.attributes
+    for(let i=0;i<position.count;i++){
+      const x=base[i*3],y=base[i*3+1],z=base[i*3+2]
+      const k=x>0?0:5
+      const end=zones[k+1],corner=zones[k+(z<0?0:2)]
+      const side=zones[z<0?3:4]
+      const u=Math.abs(x),v=Math.abs(z)
+      const blend=sat(v*1.15)
+      const strength=(1-blend)*end+blend*corner
+      const crush=strength*sat((u-.94)/1.51)
+      const door=side*sat(1-u*.59)*sat((v-.38)*1.7)
+      const load=crush+door
+      const wrinkle=Math.sin(z*13+x*8)*Math.cos(x*6+y*15)
+      const fold=Math.sin(sat((u-1.02)/1.56)*Math.PI)
+      const buckle=(.42*strength*fold*sat((y-.6)*3.5)-.22*crush)+load*(.09*wrinkle-.12*sat((.6-y)*4))
+      position.setXYZ(i,x-Math.sign(x)*crush*(.91+.11*wrinkle),
+        Math.max(.11,y+buckle+door*wrinkle*.14),
+        z-Math.sign(z)*(door*.44+crush*v*.14)+load*wrinkle*.058)
+      const soot=sat(load*(.73+.53*wrinkle))
+      color.setXYZ(i,1-.79*soot,1-.9*soot,1-.93*soot)
+    }
+    position.needsUpdate=color.needsUpdate=true
+    geo.computeVertexNormals();geo.computeBoundingSphere()
+  }
+}
 export function carModel(scene,tex,index){
   const root=group(scene),body=group(root),wheels=[]
-  const wreck=index!==0
-  const paint=mat([0xffeecf,0xc14c32,0x788ca0,0x9c9c84,0x648871][index],tex.steel,24)
+  const numText=String(numbers[index]).padStart(2,'0')
+  const paint=mat([0xffeecf,0xff5639,0x398dfa,0xf4f4eb,0x1ec891][index],index?tex.primer:tex.steel,24)
   const black=mat(0x14171b),rubber=mat(0x222021),rim=mat(0x474342,null,39)
   const trim=mat(0xa29e93,null,70),hood=mat(0x363539,tex.asphalt,24)
-  const glass=mat(wreck?0x807067:0xffffff,tex.windows,55)
+  const glass=mat(0xffffff,tex.windows,55)
   glass.specular.set(0x191916)
   const lamps=mat(0xa01b11),bulb=mat(0xeee4c5,null,60)
-  if(!wreck)bulb.emissive.set(0xffdb9a).multiplyScalar(.62)
+  bulb.emissive.set(0xffdb9a).multiplyScalar(.62)
   blob(root,tex.shadow,7,3.47,.048)
   box(body,black,0,.34,0,4.77,.28,1.8)
   for(const k of [-1,1]){
@@ -103,7 +168,7 @@ export function carModel(scene,tex,index){
   box(body,paint,-2.19,.44,0,.49,.32,1.85)
   box(body,paint,2.13,.44,0,.51,.32,1.86)
   // Glass and roof are built from sloped faces so reflections follow yaw.
-  const h=wreck?1.32:1.49
+  const h=1.49
   quad(body,glass,[1.07,1.04,.886],[1.07,1.04,-.886],[.445,h,-.708],[.445,h,.708])
   quad(body,glass,[-1.52,1.049,-.855],[-1.52,1.049,.855],[-.87,h,.707],[-.87,h,-.707])
   box(body,paint,-.215,h+.022,0,1.38,.063,1.47)
@@ -120,7 +185,7 @@ export function carModel(scene,tex,index){
     box(body,black,.88,.66,k*1.012,.014,.59,.008)
     box(body,trim,.805,1.107,k*1.052,.115,.114,.22)
     const bumper=box(body,trim,k*2.435,.406,0,.167,.196,1.956)
-    bumper.rotation.x=k*(wreck?.082:.016)
+    bumper.rotation.x=k*.016
     box(body,black,k*2.452,.655,0,.063,.301,1.78)
     box(body,lamps,-2.495,.67,k*.573,.037,.154,.5)
     for(let j=0;j<3;j++)box(body,black,-2.523,.67,k*(.462+j*.125),.019,.16,.023)
@@ -134,7 +199,7 @@ export function carModel(scene,tex,index){
       for(const [r,off,len,m] of [[.382,0,.256,rubber],[.259,.127,.023,rim],[.208,.14,.02,black],[.117,.16,.02,rim],[.054,.18,.02,trim]]){
         tube(hub,m,0,0,k*off,r,len,22).rotation.x=half
       }
-      if(!wreck)for(let i=0;i<5;i++){
+      if(!index)for(let i=0;i<5;i++){
         tube(hub,trim,Math.sin(i*1.257)*.086,Math.cos(i*1.257)*.086,k*.177,.015,.021,6).rotation.x=half
       }
       batch(hub)
@@ -143,34 +208,44 @@ export function carModel(scene,tex,index){
   box(body,trim,-2.48,.859,0,.028,.041,1.746)
   for(let j=0;j<5;j++)box(body,rim,2.488,.54+j*.052,0,.024,.019,.886)
   tube(body,black,-2.352,.245,.65,.067,.54).rotation.z=half
-  if(!wreck){
+  {
     const num=artwork(256,192,g=>{
       g.translate(124,99);g.transform(1,0,-.12,1,0,0)
       g.font='900 179px sans-serif';g.textBaseline='middle';g.textAlign='center'
-      g.strokeStyle='#141312';g.lineWidth=17;g.strokeText('27',0,5,225)
-      g.fillStyle='#eee4c9';g.fillText('27',0,5,225)
+      g.strokeStyle='#141312';g.lineWidth=17;g.strokeText(numText,0,5,225)
+      g.fillStyle='#eee4c9';g.fillText(numText,0,5,225)
     })
     const decal=mat(0xffffff,num);decal.alphaTest=.5
     const roof=mesh(body,new T.PlaneGeometry(1.06,.87),decal,-.218,1.55,0)
     roof.rotation.set(-half,-half,0,'YXZ')
     for(const k of [-1,1])mesh(body,new T.PlaneGeometry(.93,.64),decal,0,.689,k*1.02).rotation.y=k<0?Math.PI:0
     const tag=artwork(256,72,g=>{
-      g.fillStyle='#d4a743';g.fillRect(0,0,256,72);g.fillStyle='#151618';g.font='bold 56px monospace';g.fillText('BDK  27',9,55,238)
+      g.fillStyle='#d4a743';g.fillRect(0,0,256,72);g.fillStyle='#151618';g.font='bold 56px monospace';g.fillText('BDK  '+numText,9,55,238)
     })
     mesh(body,new T.PlaneGeometry(.55,.163),mat(0xffffff,tag),-2.5,.66,0).rotation.y=-half
     // Visible cross brace on the rear glass.
     for(const k of [-1,1])quad(body,black,[-1.52,1.055,-.6*k],[-1.52,1.055,-.54*k],[-.88,h+.005,.6*k],[-.88,h+.005,.54*k])
-  }else{
-    box(body,rim,-.1,h+.05,0,.083,.02,1.55).rotation.y=.36
-    box(body,paint,1.73,1.01,0,1.25,.061,1.68).rotation.z=-.19
-    wheels[1].rotation.x=.31
   }
   batch(body)
+  let current,revision=0
   return c=>{
+    root.visible=!!c
+    if(!c)return
+    if(current!==c||c.revision!==revision){
+      if(c.revision||revision)crush(body,c.damage)
+      current=c;revision=c.revision
+      for(const hub of wheels){
+        const side=hub.position.z<0?-1:1
+        const d=c.damage[(hub.position.x>0?0:5)+(side<0?0:2)]
+        hub.rotation.x=side*d*.19
+        hub.position.z=side*(.96-.16*d)
+        hub.position.x=Math.sign(hub.position.x)*(1.51-.26*d)
+      }
+    }
     root.position.set(c.x,.031,c.y);root.rotation.y=-c.a
     body.rotation.x=c.roll;body.rotation.z=c.pitch
     lamps.emissive.set(c.braking?0xff2815:0x340300)
-    if(!wreck)for(const hub of wheels){
+    for(const hub of wheels){
       hub.rotation.order='YXZ';hub.rotation.y=hub.position.x>0?-c.steer:0
       hub.rotation.z=-c.wheel
     }

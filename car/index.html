@@ -8,20 +8,20 @@
 <title>Project Apex · Breaker’s Yard</title>
 <link rel="icon" href="./icon.svg">
 <link rel="preload" href="./grid.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./yard.css?v=5">
+<link rel="stylesheet" href="./yard.css?v=6">
 </head>
 <body>
 <main id="title">
   <div class="photo"></div>
-  <header><div class="brand"><i></i> PROJECT APEX <small>v0.5</small></div>
+  <header><div class="brand"><i></i> PROJECT APEX <small>v0.6</small></div>
     <div class="actions"><button class="square" data-act="help" aria-label="How to drive">?</button>
     <button class="square" data-act="options" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M3 6h5m4 0h9M3 12h10m4 0h4M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></button></div>
   </header>
   <article>
-    <div class="over"><em>FREE DRIVE</em><span>437 M CIRCUIT</span></div>
+    <div class="over"><em id="mode">RACE</em><span id="event">3 LAPS · 5 CARS</span></div>
     <h1>BREAKER’S<br><strong>YARD</strong></h1>
     <div class="car"><b>27</b>1974 BRADDOCK V8</div>
-    <button class="yellow" id="drive" data-act="drive">Drive now <svg viewBox="0 0 24 24"><path d="m4 3 8 9-8 9m9-18 8 9-8 9"/></svg></button>
+    <button class="yellow" id="drive" data-act="drive">Start race <svg viewBox="0 0 24 24"><path d="m4 3 8 9-8 9m9-18 8 9-8 9"/></svg></button>
     <div class="record">Best lap <span id="pb">—</span></div>
   </article>
   <a class="classic" href="./touring.html">Touring cars <span>↗︎</span></a>
@@ -30,10 +30,29 @@
   <canvas id="screen" aria-label="Breaker’s Yard driving simulation"></canvas>
   <div id="hud">
     <div class="top">
-      <div id="timing"><span><b id="lap">LAP 01</b> <time id="clock">0:00.00</time></span><small>BEST <span id="best">—</span></small></div>
+      <div id="timing"><span><b id="rank"></b><b id="lap"></b></span><small><time id="clock"></time> <span id="best"></span></small></div>
       <canvas id="map" width="300" height="168" aria-label="Circuit map"></canvas>
       <button class="square" data-act="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 4v16M16 4v16" stroke-width="5"/></svg></button>
     </div>
+    <button id="damage" data-act="damage" aria-label="View damage report">
+      <svg viewBox="0 0 64 112" aria-hidden="true">
+        <path fill="#79838a" d="M2 16h60v18H2zm0 62h60v18H2z"/>
+        <path data-zone="0" d="M19 3 9 6 6 12v26l11-6z"/>
+        <path data-zone="1" d="M19 3h26l2 29-15-2-15 2z"/>
+        <path data-zone="2" d="M45 3l10 3 3 6v26l-11-6z"/>
+        <path data-zone="3" d="M6 38l11-6v48L6 75z"/>
+        <path data-zone="4" d="M58 38l-11-6v48l11-5z"/>
+        <path data-zone="5" d="M6 75l11 5 2 29-10-2-3-5z"/>
+        <path data-zone="6" d="M17 80l15 2 15-2-2 29H19z"/>
+        <path data-zone="7" d="M58 75l-11 5-2 29 10-2 3-5z"/>
+        <path fill="#26323b" d="M17 32l15-2 15 2-3 12H20zm0 48 3-11h24l3 11-15 2z"/>
+        <rect x="17" y="44" width="30" height="25" rx="3" fill="#b5c0bd"/>
+        <text x="32" y="63" fill="#101317" stroke="none" text-anchor="middle">27</text>
+        <path stroke="#fff" stroke-width="3" d="M11 10l6-2m30 0 6 2"/>
+        <path stroke="#48180b" stroke-width="3" d="M11 103l6 1m30 0 6-1"/>
+      </svg>
+      <small id="area">Body</small><b id="condition">Intact</b>
+    </button>
     <div id="message" hidden></div>
     <div id="steer" role="slider" tabindex="0" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
       <svg viewBox="0 0 24 24"><path d="M16 4 8 12l8 8"/></svg>
@@ -49,6 +68,6 @@
   </div>
 </section>
 <dialog id="panel"></dialog>
-<script type="module" src="./yard.js?v=5"></script>
+<script type="module" src="./yard.js?v=6"></script>
 </body>
 </html>

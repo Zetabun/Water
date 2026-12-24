@@ -1,6 +1,6 @@
 import * as T from './three.js'
-import {tau,road,length,tyres,angle,clamp,width} from './yard-physics.js?v=5'
-import {mesh,mat,artwork,box,carModel,batch} from './yard-models.js?v=5'
+import {tau,road,length,tyres,angle,clamp,width} from './yard-physics.js?v=6'
+import {mesh,mat,artwork,box,carModel,batch} from './yard-models.js?v=6'
 
 const {sin,cos,PI}=Math
 const loader=new T.TextureLoader()
@@ -150,7 +150,8 @@ function effects(scene,tex){
   const count=560,marks=new T.InstancedMesh(new T.PlaneGeometry(1,1),
     new T.MeshBasicMaterial({color:0x16151a,transparent:true,opacity:.49,depthWrite:false}),count)
   marks.count=0;marks.frustumCulled=false;scene.add(marks)
-  let cursor=0,last=null,hit=null,clock=0
+  let cursor=0,last=null,hit=null,clock=0,smokeClock=0
+  const seen=new WeakMap()
   const dummy=new T.Object3D()
   const particles=Array.from({length:55},()=>{
     const obj=new T.Sprite(new T.SpriteMaterial({map:tex.puff,transparent:true,depthWrite:false}))
@@ -177,6 +178,21 @@ function effects(scene,tex){
       hit=sim.hit
       for(let j=0;j<22;j++)emit(hit.x,hit.y,true,false)
     }
+    smokeClock+=dt
+    for(const car of sim.cars){
+      if(car.finish)continue
+      const {lastHit:h,damage:d}=car
+      if(h&&h!==seen.get(car)&&sim.time-h.time<.18&&car!==c){
+        seen.set(car,h)
+        for(let j=0;j<10;j++)emit(h.x,h.y,true,false)
+      }
+      if(smokeClock>.09&&Math.max(d[0],d[1],d[2])>=.76){
+        emit(car.x+cos(car.a)*1.5,car.y+sin(car.a)*1.5,false,false)
+        const o=particles[(n-1)%particles.length]
+        o.position.y=1.1;o.material.color.set(0x373634);o.vy=2
+      }
+    }
+    if(smokeClock>.09)smokeClock=0
     if(c.slip>.17){
       const next=[-1,1].map(side=>[c.x-1.51*cos(c.a)-side*.94*sin(c.a),c.y-1.51*sin(c.a)+side*.94*cos(c.a)])
       clock+=dt
@@ -211,7 +227,7 @@ export async function build(canvas){
   const context=canvas.getContext('webgl2',{antialias:true,alpha:false,powerPreference:'high-performance'})
   if(!context)throw new Error('WebGL 2 unavailable')
   const renderer=new T.WebGLRenderer({canvas,context})
-  const scene=new T.Scene(),camera=new T.PerspectiveCamera(34,1,.5,165)
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(43,1,.5,165)
   scene.background=new T.Color(0xb5aea1);scene.fog=new T.FogExp2(0xb8aa96,.0095)
   const sky=new T.HemisphereLight(0xe4eeff,0x947b6a,1.42)
   const sun=new T.DirectionalLight(0xffe3b6,3.32)
@@ -233,21 +249,58 @@ export async function build(canvas){
     g.transform(1,0,-.6,1,0,0);g.fillStyle='#dfefef18'
     for(const [x,w] of [[96,18],[124,5],[155,23]])g.fillRect(x,0,w,128)
   })
-  const tex={earth,asphalt,steel,windows,shadow:fade('#000'),puff:fade('#fff')}
+  const primer=artwork(512,512,g=>{
+    g.drawImage(steel.image,0,0,512,512)
+    const pixels=g.getImageData(0,0,512,512),d=pixels.data
+    for(let i=0;i<d.length;i+=4)d[i]=d[i+1]=d[i+2]=Math.min(255,d[i]*.5+d[i+1]*.62)
+    g.putImageData(pixels,0,0)
+  })
+  const tex={earth,asphalt,steel,windows,primer,shadow:fade('#000'),puff:fade('#fff')}
   circuit(scene,tex)
-  const cars=Array.from({length:5},(_,i)=>carModel(scene,tex,i))
+  const playerGroup=new T.Group()
+  scene.add(playerGroup)
+  const cars=Array.from({length:5},(_,i)=>carModel(i?scene:playerGroup,tex,i))
+  // Reuse the actual body mesh and WebGL context for paused inspections.
+  const bay=new T.Scene(),inspection=new T.OrthographicCamera(-3.18,3.18,1.95,-1.95,.1,30)
+  bay.background=new T.Color(0x10161c)
+  const keyLight=new T.DirectionalLight(0xffebc9,2.9)
+  bay.add(new T.HemisphereLight(0xeaf5ff,0x8f8277,1.85),keyLight)
+  function inspect(c,out,zone){
+    const side=[-.91,-.49,.91,-1.48,1.48,-2.23,-2.65,2.23][zone]+c.a
+    const x=cos(side),z=sin(side)
+    inspection.position.set(c.x+x*9,6.2,c.y+z*9)
+    inspection.lookAt(c.x,.72,c.y)
+    keyLight.position.set(x-z*.55,1.3,z+x*.55)
+    const w=Math.min(canvas.width,Math.floor(canvas.height*6.36/3.9),out.width)
+    const h=Math.round(w*3.9/6.36)
+    bay.add(playerGroup)
+    try{
+      renderer.setViewport(0,0,w,h)
+      renderer.render(bay,inspection)
+      out.getContext('2d').drawImage(canvas,0,canvas.height-h,w,h,0,0,out.width,out.height)
+    }finally{
+      scene.add(playerGroup)
+      renderer.setViewport(0,0,canvas.width,canvas.height)
+      renderer.render(scene,camera)
+    }
+  }
+  const marker=new T.Sprite(new T.SpriteMaterial({depthTest:false,depthWrite:false,map:artwork(64,42,g=>{
+    g.fillStyle='#ffce29';g.strokeStyle='#201911';g.lineWidth=5
+    g.beginPath();g.moveTo(5,5);g.lineTo(59,5);g.lineTo(32,36);g.closePath();g.fill();g.stroke()
+  })}))
+  marker.renderOrder=10;scene.add(marker)
   const fx=effects(scene,tex),focus=new T.Vector3(),camTarget=new T.Vector3()
   let heading=0,zoom=0,slow=0,low=false,stationary=false
   const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches
   function resize(){
     const w=innerWidth,h=innerHeight
     const ratio=Math.min(devicePixelRatio||1,1.65,(low?720:1260)/Math.max(w,h))
-    camera.aspect=w/h;camera.updateProjectionMatrix()
+    camera.aspect=w/h;camera.fov=w<h?41:43;camera.updateProjectionMatrix()
     renderer.setSize(Math.round(w*ratio),Math.round(h*ratio),false)
     stationary=false
   }
   resize();window.addEventListener('resize',resize)
-  return (sim,delta,fixed,reset=false)=>{
+  function render(sim,delta,fixed,reset=false){
     const c=sim.player
     if(!reset&&stationary&&!sim.time)return
     stationary=!sim.time
@@ -260,28 +313,47 @@ export async function build(canvas){
       }
     }
     const speed=Math.hypot(c.vx,c.vy)
-    if(reset){heading=fixed?-.64:c.a-.49;zoom=0}
-    const rate=1-Math.exp(-delta*4.3)
-    const desired=fixed?-.64:c.a-.49
-    heading+=clamp(angle(desired-heading)*rate,-delta*2.2,delta*2.2)
-    zoom+=(Math.min(1,speed/29)-zoom)*rate
-    const dist=(camera.aspect<1?32:22.5)*(1+zoom*.5)
-    const lead=clamp(speed*.25,0,6.8)*Math.sign(c.forward)
-    camTarget.set(c.x+cos(c.a)*lead,0,c.y+sin(c.a)*lead)
-    if(camera.aspect<1){
-      // Keep the player on screen when sideways, reversing or using a fixed camera.
-      const across=(camTarget.z-c.y)*cos(heading)-(camTarget.x-c.x)*sin(heading)
-      const excess=across-clamp(across,-1.6,1.6)
-      camTarget.x+=sin(heading)*excess;camTarget.z-=cos(heading)*excess
-    }
+    const portrait=camera.aspect<1
+    // Look ahead along the track, blending out the assistance for spins or
+    // reversing. Camera aim does not steer or constrain the car.
+    const roadAngle=road(sim.s).a
+    const bend=angle(road(sim.s+clamp(speed*.84+6,8,27)).a-roadAngle)
+    const aligned=clamp((1.38-Math.abs(angle(c.a-roadAngle)))*1.5,0,1)
+    const assist=aligned*clamp(c.forward/8,0,1)
+    const desired=fixed?-.64:c.a+(angle(roadAngle-c.a)*.72+bend*.55)*assist-(portrait?.06:.19)
+    if(reset){heading=desired;zoom=0}
+    const rate=1-Math.exp(-delta*5.8)
+    heading+=clamp(angle(desired-heading)*rate,-delta*2.4,delta*2.4)
+    zoom+=(Math.min(1,speed/25)-zoom)*rate
+    const dist=(portrait?34:22.5)*(1+zoom*.39)
+    const elevation=fixed?.863:portrait?.674:.552
+    const lead=(fixed?3:portrait?5:4.6)+zoom*(fixed?1.6:portrait?3.2:2.8)
+    const along=c.forward<0?clamp(1+c.forward*.27,-.7,1):1
+    const aim=c.a+assist*(angle(roadAngle-c.a)*.74+bend*.28)
+    camTarget.set(c.x+cos(aim)*lead*along,0,c.y+sin(aim)*lead*along)
     if(reset)focus.copy(camTarget)
-    else focus.lerp(camTarget,1-Math.exp(-delta*12))
+    else focus.lerp(camTarget,1-Math.exp(-delta*13))
+    const across=(focus.z-c.y)*cos(heading)-(focus.x-c.x)*sin(heading)
+    const bound=portrait?Math.min(2.1,dist*camera.aspect*.12):dist*.145
+    const excess=across-clamp(across,-bound,bound)
+    focus.x+=sin(heading)*excess;focus.z-=cos(heading)*excess
     const shake=sim.hit&&!reduced?Math.max(0,1-(sim.time-sim.hit.time)*4.1)*Math.min(.29,sim.hit.force*.017):0
-    camera.position.set(focus.x-dist*cos(heading)*.746,dist*.666+shake*sin(sim.time*107),focus.z-dist*sin(heading)*.746)
+    camera.position.set(focus.x-dist*cos(heading)*cos(elevation),dist*sin(elevation)+shake*sin(sim.time*107),focus.z-dist*sin(heading)*cos(elevation))
     camera.lookAt(focus.x+shake*cos(sim.time*132),.23,focus.z)
     const x=Math.round(c.x*8)/8,z=Math.round(c.y*8)/8
     sun.target.position.set(x,0,z);sun.position.set(x+24,28,z-31)
-    cars.forEach((fn,i)=>fn(sim.cars[i]));fx(sim,delta,reset)
+    marker.position.set(c.x,2.32,c.y)
+    marker.scale.set(dist*.043,dist*.029,1)
+    cars.forEach((fn,i)=>{
+      const car=sim.cars[i]
+      if(car?.finish&&i){
+        const age=sim.time-car.finish
+        fn(age<1.4?{...car,...road(car.s+age*18,car.d)}:null)
+      }else fn(car)
+    })
+    fx(sim,delta,reset)
     renderer.render(scene,camera)
   }
+  render.inspect=inspect
+  return render
 }

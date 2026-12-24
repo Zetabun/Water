@@ -56,25 +56,106 @@ for(const side of [-1,1]){
     tyres.push({...p,side,s,r:.57})
   }
 }
-function body(s,d,yaw,mass){
-  const p=road(s,d)
-  return {x:p.x,y:p.y,a:p.a+yaw,vx:0,vy:0,w:0,mass,inertia:mass*2.22,
+export const laps=3
+export const drivers=['You','J. Webb','R. Moss','T. Quinn','B. Lewis']
+export const numbers=[27,16,52,8,93]
+export const zones=['Front left','Front','Front right','Left side','Right side','Rear left','Rear','Rear right']
+export const severity=damage=>damage>=.76?4:damage>=.47?3:damage>=.21?2:damage>0?1:0
+export const levels=['Intact','Light','Moderate','Heavy','Critical']
+// Grid positions, preferred lane, straight speed and corner speed.
+const grid=[[0,0],[9,-3.4,-1.6,21.5,16.7],[6.5,3.4,2.7,19.7,14.9],
+  [-4.5,-4,-3.4,22.9,17.3],[-7,3.7,.35,20.5,15.6]]
+function body(index){
+  const [s,d,lane,pace,corner]=grid[index],p=road(s,d)
+  return {...p,index,s:wrap(s,total),d,progress:s,lane,pace,corner,aim:d,stuck:0,reverse:0,
+    finish:0,vx:0,vy:0,w:0,mass:1,inertia:2.22,damage:Array(8).fill(0),revision:0,lastHit:null,
     wheel:0,steer:0,slip:0,roll:0,pitch:0,forward:0,braking:false}
 }
-export function create(){
-  const player=body(0,0,0,1)
-  return {player,cars:[player,body(36,-5.9,.25,1.45),body(115,6,-.48,1.8),body(201,-5.6,.17,1.35),body(298,6,.52,1.65)],
-    time:0,lapStart:0,laps:[],progress:0,s:0,d:0,hit:null,contacts:0,invalid:false}
+export function create(racing=true){
+  const player=body(0)
+  return {player,racing,cars:racing?[player,body(1),body(2),body(3),body(4)]:[player],rank:racing?3:1,
+    time:0,lapStart:0,laps:[],lap:1,progress:0,s:0,d:0,hit:null,contacts:0,invalid:false}
+}
+// Rejoin at the same distance, retaining both damage and race progress.
+function straighten(sim,c){
+  for(const offset of [0,3,-3,5,-5,7,-7,1,-1,2,-2,4,-4,6,-6]){
+    const q=road(c.s,offset)
+    const target=hull(q)
+    // Test actual panel clearance so side-by-side traffic can still rejoin.
+    if(sim.cars.every(o=>o===c||o.finish||hull(o).every(a=>
+      target.every(b=>hypot(a.x-b.x,a.y-b.y)>2*radius+.24)))){
+      Object.assign(c,q,{d:offset,aim:offset,vx:0,vy:0,w:0,roll:0,pitch:0,forward:0,slip:0,steer:0,stuck:0,reverse:0})
+      return true
+    }
+  }
+  return false
 }
 export function resetCar(sim){
-  const {player:c,s}=sim,p=road(s)
-  let d=0
-  for(const offset of [0,4,-4]){
-    const q=road(s,offset)
-    if(sim.cars.slice(1).every(o=>hypot(o.x-q.x,o.y-q.y)>5)){d=offset;break}
+  if(!straighten(sim,sim.player))return false
+  sim.d=sim.player.d;sim.invalid=sim.time>0;sim.hit=null
+  return true
+}
+// Project the contact and its normal into body coordinates. Neighbouring
+// panels share part of a corner impact. Low speed rubbing is harmless.
+function dent(c,x,y,nx,ny,force,time){
+  if(force<2.4)return
+  const co=cos(c.a),si=sin(c.a),dx=x-c.x,dy=y-c.y
+  const u=dx*co+dy*si,v=dy*co-dx*si
+  const side=v>0?1:0
+  const end=u>0?0:5
+  const corner=end+side*2
+  const flank=3+side
+  const nose=abs(nx*co+ny*si)
+  const strength=clamp(.05+(force-2.4)*.046,0,1)
+  const primary=abs(u)<1.23?flank:abs(v)<.39&&nose>.73?end+1:corner
+  if(c.lastHit&&time-c.lastHit.time<.14&&c.lastHit.zone===primary&&force<c.lastHit.force*1.4)return
+  const apply=(zone,factor)=>{c.damage[zone]=Math.min(1,c.damage[zone]+strength*factor)}
+  apply(primary,1)
+  if(primary===end+1){
+    apply(end,.52-v*.52);apply(end+2,.52+v*.52)
+  }else if(primary===corner){
+    apply(end+1,.19+.52*nose);apply(flank,.38*(1-nose))
+  }else if(abs(u)>.55)apply(corner,.32)
+  c.lastHit={time,zone:primary,force,x,y}
+  c.revision++
+}
+// Steer at a point on the road ahead. Drivers share the player's tyre
+// model and vary their line to pass a slower car or avoid a blocked lane.
+function pilot(sim,c){
+  const speed=hypot(c.vx,c.vy),facing=angle(road(c.s).a-c.a)
+  if(sim.time<.04*c.index)return {}
+  if(!c.check||c.progress-c.check.progress>=5)c.check={progress:c.progress,time:sim.time}
+  else if(sim.time-c.check.time>3.1&&straighten(sim,c))c.check=null
+  if(c.reverse>0){
+    c.reverse-=dt
+    return {brake:true,turn:facing>0?-1:1}
   }
-  Object.assign(c,body(s,d,0,1))
-  sim.d=d;sim.invalid=sim.time>0;sim.hit=null
+  c.stuck=speed<2.3||abs(facing)>1.78?c.stuck+dt:Math.max(0,c.stuck-2*dt)
+  if(c.stuck>2.8){straighten(sim,c);return {}}
+  if(c.stuck>.83&&c.stuck<1){c.stuck=1;c.reverse=.78;return {brake:true}}
+  const here=road(c.s),preview=road(c.s+clamp(7+speed*.84,10,29))
+  const turn=angle(preview.a-here.a)
+  const curvature=abs(turn)
+  let desired=c.lane+.65*sin(c.progress*.033+c.index)+clamp(turn*1.6,-.8,.8)
+  let target=c.pace-(c.pace-c.corner)*clamp(curvature*2.9,0,1)
+  for(const o of sim.cars){
+    if(c===o||o.finish)continue
+    const ahead=wrap(o.s-c.s+total/2,total)-total/2
+    if(ahead< -4||ahead>18)continue
+    const gap=c.d-o.d
+    if(abs(gap)>4&&abs(desired-o.d)>3)continue
+    const side=o.d>3.2?-1:o.d< -3.2?1:abs(gap)>.5?sign(gap):sign(c.lane-o.d)||1
+    if(ahead<12||o.forward<c.forward-1){
+      desired=side>0?Math.max(desired,o.d+3.6):Math.min(desired,o.d-3.6)
+      if(ahead>2&&ahead<8&&abs(gap)<2.25)target=Math.min(target,Math.max(6,o.forward-.6))
+    }
+  }
+  if(abs(facing)>.73||abs(c.d)>7)target=10
+  if(abs(facing)>1.65)target=5
+  c.aim=approach(c.aim,clamp(desired,-6,6),dt*5.8)
+  const q=road(c.s+clamp(7+speed*.25,7,13),c.aim)
+  const error=angle(Math.atan2(q.y-c.y,q.x-c.x)-c.a)
+  return {turn:error*3.4,gas:c.forward<target-.06,brake:c.forward>target+1.3}
 }
 const approach=(a,b,v)=>a+clamp(b-a,-v,v)
 function drive(c,u,d){
@@ -132,6 +213,8 @@ function resolve(sim,a,b,hit){
   a.x+=nx*fix*ia;a.y+=ny*fix*ia
   if(b){b.x-=nx*fix*ib;b.y-=ny*fix*ib}
   if(closing<=0)return
+  dent(a,x,y,nx,ny,closing,sim.time)
+  if(b)dent(b,x,y,-nx,-ny,closing,sim.time)
   const j=closing*(b?1.24:1.34)/(ia+ib+ra*ra/a.inertia+(b?rb*rb/b.inertia:0))
   const tangent=clamp((vy*nx-vx*ny)*.16,-j*.38,j*.38)
   const jx=nx*j+ny*tangent,jy=ny*j-nx*tangent
@@ -154,7 +237,7 @@ function contact(A,B,r,best){
 function collide(sim){
   for(let i=0;i<sim.cars.length;i++){
     const a=sim.cars[i]
-    if(i&&a.vx===0&&a.vy===0&&a.w===0)continue
+    if(a.finish)continue
     const aa=hull(a)
     let hit
     for(const t of tyres){
@@ -164,7 +247,7 @@ function collide(sim){
     resolve(sim,a,null,hit)
     for(let j=i+1;j<sim.cars.length;j++){
       const b=sim.cars[j]
-      if(abs(a.x-b.x)>5.2||abs(a.y-b.y)>5.2)continue
+      if(b.finish||abs(a.x-b.x)>5.2||abs(a.y-b.y)>5.2)continue
       hit=null
       for(const B of hull(b))for(const A of aa)hit=contact(A,B,2*radius,hit)
       resolve(sim,a,b,hit)
@@ -172,25 +255,32 @@ function collide(sim){
   }
 }
 export function step(sim,u={}){
-  const c=sim.player
-  if(!sim.time&&!u.gas&&!u.brake)return
+  if(sim.player.finish||(!sim.racing&&!sim.time&&!u.gas&&!u.brake))return
   sim.time+=dt
-  drive(c,u,sim.d)
   for(const car of sim.cars){
-    if(car!==c){
-      const slow=1.4*dt
-      car.vx=approach(car.vx,0,slow)*.996;car.vy=approach(car.vy,0,slow)*.996
-      car.w=approach(car.w,0,.72*dt)*.992
-    }
+    if(car.finish)continue
+    drive(car,car===sim.player?u:pilot(sim,car),car.d)
     car.x+=dt*car.vx;car.y+=dt*car.vy;car.a+=dt*car.w
   }
   collide(sim)
-  const p=nearest(c.x,c.y)
-  const diff=wrap(p.s-sim.s+total/2,total)-total/2
-  sim.progress+=diff;sim.s=p.s;sim.d=p.d
-  if(sim.progress>=total-.000001){
-    const crossing=sim.time-dt*(sim.progress-total)/Math.max(.0001,diff)
-    if(!sim.invalid)sim.laps.push(crossing-sim.lapStart)
-    sim.lapStart=crossing;sim.progress-=total;sim.invalid=false
+  for(const car of sim.cars){
+    if(car.finish)continue
+    const p=nearest(car.x,car.y)
+    const diff=wrap(p.s-car.s+total/2,total)-total/2
+    car.progress+=diff;car.s=p.s;car.d=p.d
+    const crossing=(line)=>sim.time-dt*(car.progress-line)/Math.max(.0001,diff)
+    if(sim.racing&&!car.finish&&car.progress>=laps*total)car.finish=crossing(laps*total)
+    if(car===sim.player){
+      sim.s=p.s;sim.d=p.d;sim.progress=car.progress
+      if(car.progress>=sim.lap*total){
+        const when=crossing(sim.lap*total)
+        if(!sim.invalid)sim.laps.push(when-sim.lapStart)
+        sim.lapStart=when;sim.lap++;sim.invalid=false
+      }
+    }
   }
+  sim.rank=standings(sim).indexOf(sim.player)+1
+}
+export function standings(sim){
+  return [...sim.cars].sort((a,b)=>a.finish&&b.finish?a.finish-b.finish:a.finish?-1:b.finish?1:b.progress-a.progress)
 }

@@ -79,7 +79,7 @@ p b{color:var(--gold)}
  #pedals #hand{font-size:16px}
  #pedals button{font-size:21px}
  #steer{width:45vw;height:clamp(74px,19vw,100px);padding:0 6px}
- #speed{bottom:calc(var(--b) + 20vh + 9px);padding:4px 8px}
+ #speed{left:var(--l);transform:none;bottom:calc(var(--b) + clamp(74px,19vw,100px) + 9px);padding:4px 8px}
  #speed b{font-size:27px}
  #timing{font-size:12px;padding:8px}
  .top{gap:6px}
@@ -106,6 +106,76 @@ p b{color:var(--gold)}
  #message{top:calc(var(--t) + 54px)}
  #steer{min-width:0;width:29vw}
  #pedals{width:33vw}
- #speed{min-width:0;bottom:calc(var(--b) + 78px);padding:3px 6px}
+ #speed{min-width:0;bottom:var(--b);padding:3px 6px}
  #speed b{font-size:24px}
+}
+#timing{min-width:142px;padding:7px 9px;font-size:15px}
+#rank:not(:empty){margin-right:12px}
+#timing small{display:flex;gap:8px;font-size:10px}
+#clock{color:white}
+#message{font-size:14px}
+#message.launch{font:italic 800 34px/1 Grid,sans-serif;top:calc(var(--t) + 72px);min-width:55px}
+#damage{position:absolute;left:var(--l);top:calc(var(--t) + 59px);width:76px;flex-direction:column;gap:2px;padding:7px 0;background:#080f16da;box-shadow:0 3px 8px #0004}
+#damage svg{height:clamp(68px,18vh,108px);width:100%;stroke:#111921;stroke-width:2}
+#damage .impact{stroke:white;stroke-width:3}
+#damage small{font:700 10px/1.15 monospace;letter-spacing:.05em;margin-top:2px}
+#damage b{font:italic 800 16px/1 Grid,sans-serif}
+.part,.placing{display:grid;grid-template-columns:1fr 34% 16%;gap:4px;padding:9px 0;border-top:1px solid #fff2;font-size:15px}
+.part strong,.placing time{font:700 14px monospace;color:inherit;text-align:right}
+.placing{grid-template-columns:10% 1fr 30%}
+.mine{color:var(--gold);font-weight:bold}
+@media(orientation:landscape){
+ #message,#message.launch{top:var(--t)}
+ #damage{width:68px}
+}
+@media(max-height:440px) and (orientation:landscape){
+ #damage{width:61px;padding:4px 0;gap:1px}
+ #damage b{font-size:14px}
+ #damage svg{height:clamp(50px,19vh,75px)}
+ #damage small{font-size:9px}
+ dialog:has(.parts){width:min(580px,94vw)}
+ .part,.placing{font-size:13px;padding:6px 0}
+ dialog{padding:13px 16px}
+ h2{font-size:26px;margin-bottom:9px}
+ #message:not(.launch){font-size:12px;padding:8px}
+ #drive{min-width:176px}
+}
+@media(max-width:370px){
+ #map{width:80px}
+ #timing{min-width:0;font-size:13px;padding:7px}
+ #timing small{font-size:9px;gap:4px}
+ #damage{width:60px}
+ #damage b{font-size:14px}
+ #message:not(.launch){font-size:11px;padding:7px}
+}
+
+@media(orientation:landscape) and (max-height:515px){
+ dialog.compact{width:min(530px,94vw);display:grid;grid-template-columns:1fr 1fr;column-gap:9px}
+ dialog.compact:not([open]){display:none}
+ .compact h2,.compact .placing,.compact button.yellow{grid-column:1/-1}
+ .compact button{margin-top:6px;min-height:41px;font-size:18px}
+ .compact .placing{padding:4px 0}
+}
+@media(orientation:landscape) and (max-height:420px){
+ #speed{padding:4px 8px}
+ #speed b{font-size:26px}
+}
+
+.inspection>div:first-child{text-align:center;background:#10161c;border-radius:5px;overflow:hidden}
+#closeup{display:block;width:100%;object-fit:contain;height:clamp(122px,23vh,210px)}
+.inspection small{display:block;color:#ced7da;font:700 10px monospace;text-transform:uppercase;letter-spacing:.07em;padding-bottom:6px}
+.part{min-height:clamp(33px,5.2vh,46px);margin:0;padding:0 6px;background:none;text-align:left;font:14px Arial,sans-serif;text-transform:none;border:none;border-bottom:1px solid #ffffff16;border-radius:0}
+.part[aria-pressed=true]{background:#ffbc2217;box-shadow:inset 3px 0 var(--gold)}
+.part b{font-size:13px}
+@media(orientation:landscape) and (min-width:500px){
+ dialog:has(.parts){width:min(670px,94vw)}
+ .inspection{display:grid;grid-template-columns:43% 1fr;gap:13px;align-items:center}
+ .part{min-height:clamp(21px,6.5vh,39px);font-size:13px}
+ #closeup{height:clamp(125px,43vh,190px)}
+ dialog:has(.parts) .yellow{min-height:42px;font-size:20px;margin-top:7px}
+}
+@media(max-height:650px) and (orientation:portrait){
+ dialog:has(.parts){padding:12px}
+ dialog:has(.parts) h2{font-size:25px;margin-bottom:8px}
+ .part{min-height:31px}
 }

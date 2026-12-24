@@ -1,13 +1,16 @@
-# Project Apex v0.5 · Breaker’s Yard
+# Project Apex v0.6 · Breaker’s Yard
 
 [Drive the yard](https://zetabun.github.io/Water/car/) · [Play the original touring game](https://zetabun.github.io/Water/car/touring.html)
 
-Free drive is a single-car handling prototype on a 437 m circuit. The 1974 Braddock V8 is a fictional rear-wheel-drive saloon. Shove the four abandoned cars, slide through the bends and beat your saved lap. The cars begin stationary and move when hit. Opposing drivers, damage progression, salvage and the scrapyard economy are outside this handling build.
+Race the 1974 Braddock V8 against four computer-controlled drivers for three laps of a 437 m circuit. All five cars use the same steering, tyre, braking and collision physics. The race ends when you cross the line. Cars still racing are listed in order of progress.
 
+- Tap the car diagram to pause and inspect the eight body zones. It highlights the recent impact, then shows the worst remaining damage. The report lists percentages and five severity levels from intact to critical. Tap a row to view the actual bodywork from that side. You can also open the report after finishing.
+- Hard impacts buckle panels, dent corners and bend wheels on all five cars. Damage is cosmetic in this version. New races start with fresh bodywork. Mechanical failures, write-offs, salvage and the scrapyard economy are still to come.
+- The follow camera looks into bends and pulls back with speed. Look for the turn direction and distance above the car. Choose Free drive under Event in the main settings for solo practice.
 - In landscape, steer with your left thumb and use Gas, Brake and Handbrake with your right. Press either side of the wheel or drag across it to adjust the steering angle. Lift to recentre.
 - Hold Brake past a standstill for reverse. Tap Handbrake as you turn to break rear grip.
 - Choose automatic acceleration or a fixed camera in Settings. Steering always remains manual.
-- Recover from the pause menu to straighten the car. Recovery voids the current lap until you cross the line. Restart resets the wrecks and session.
+- Recover from the pause menu to straighten the car. Recovery preserves damage and race progress. That lap still counts for position but is ineligible for a personal best.
 - Keyboard controls are WASD or arrows, Space for the handbrake, R to recover and P or Escape to pause.
 
 WebGL 2 is required for the 3D yard. The internal render resolution and shadows adapt to sustained slow frames. The yard uses its own local storage key, `projectApex.yard.v5`, leaving the original career intact.

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {angle,create,step,dt,resetCar,road,nearest,length} from './yard-physics.js'
+import {angle,create,step,dt,resetCar,road,nearest,length,levels,severity} from './yard-physics.js'
 function run(s,n,inputs){for(let i=0;i<n;i++)step(s,inputs)}
 function lap(s,v){
   const start=s.laps.length,time=s.time,p=s.player
@@ -22,7 +22,7 @@ test('road projection is continuous through both directions at the line',()=>{
   }
 })
 test('clock waits for motion, acceleration, coasting, brakes and reverse',()=>{
-  const s=create(),p=s.player
+  const s=create(false),p=s.player
   run(s,300,{})
   assert.equal(s.time,0)
   run(s,180,{gas:true});const v=p.forward
@@ -33,7 +33,7 @@ test('clock waits for motion, acceleration, coasting, brakes and reverse',()=>{
 })
 test('steering is manual, proportional and symmetric, reverse flips yaw',()=>{
   function turn(t,reverse=false){
-    const s=create()
+    const s=create(false)
     run(s,168,{gas:!reverse,brake:reverse})
     run(s,60,{turn:t,gas:!reverse,brake:reverse})
     return s.player.a
@@ -45,7 +45,7 @@ test('steering is manual, proportional and symmetric, reverse flips yaw',()=>{
 })
 test('rear lock breaks grip and increases yaw',()=>{
   function drive(hand){
-    const s=create()
+    const s=create(false)
     run(s,260,{gas:true});run(s,40,{gas:true,turn:.8})
     run(s,60,{gas:true,turn:.8,hand})
     return s.player
@@ -54,7 +54,7 @@ test('rear lock breaks grip and increases yaw',()=>{
   assert.ok(b.slip>.85&&b.w>a.w*1.55&&b.forward<a.forward)
 })
 test('straight-line overshoot strikes tyres and stays inside the circuit',()=>{
-  const s=create()
+  const s=create(false)
   let max=0
   for(let i=0;i<1800;i++){
     step(s,{gas:true})
@@ -63,16 +63,65 @@ test('straight-line overshoot strikes tyres and stays inside the circuit',()=>{
   assert.ok(s.contacts>0&&max>9&&max<11.15)
   assert.ok(s.hit.force>2.5)
 })
-test('a glancing blow shoves and rotates a stationary wreck',()=>{
-  const s=create(),c=s.player,b=s.cars[1],x=b.x
-  Object.assign(c,road(26,-5.9),{vx:24})
-  run(s,92,{gas:true})
-  assert.ok(s.hit.car&&s.hit.force>3&&b.x>x+1&&Math.abs(b.w)>.2)
-  assert.ok(c.forward<20)
+test('a glancing impact spins the rival and crushes opposite ends of both cars',()=>{
+  const s=create(),c=s.player,b=s.cars[1]
+  s.cars=[c,b]
+  c.vx=24
+  Object.assign(b,road(6,-.5),{s:6,d:-.5,progress:6})
+  for(let i=0;i<30&&!c.revision;i++)step(s,{gas:true})
+  assert.ok(s.hit.car&&b.vx>10&&Math.abs(b.w)>.2)
+  assert.equal(c.lastHit.zone,1)
+  assert.equal(b.lastHit.zone,6)
+  assert.ok(c.damage[0]>c.damage[2]&&b.damage[7]>b.damage[5])
+  assert.equal(c.damage[6]+b.damage[1],0)
+  assert.equal(levels[severity(c.damage[1])],'Critical')
+  const damage=[...c.damage],progress=c.progress
+  assert.ok(resetCar(s))
+  assert.equal(c.progress,progress)
+  assert.deepEqual(c.damage,damage)
+  assert.ok(create().player.damage.every(v=>v===0))
+})
+test('door impact uses the correct side, shallow contact is harmless',()=>{
+  for(const sign of [-1,1]){
+    for(const speed of [.8,17]){
+      const s=create(),c=s.player,b=s.cars[1]
+      s.cars=[c,b]
+      Object.assign(b,road(0,3.51*sign),{a:-sign*Math.PI/2,s:0,progress:0,vy:-speed*sign})
+      run(s,4,{})
+      if(speed<1)assert.equal(c.revision,0)
+      else{
+        assert.equal(c.lastHit.zone,sign===1?4:3)
+        assert.equal(c.damage[sign===1?3:4],0)
+      }
+    }
+  }
+  assert.deepEqual([0,.01,.21,.47,.76,1].map(severity),[0,1,2,3,4,4])
+})
+test('all four opponents race from the grid and finish even with an idle player or a pile-up',()=>{
+  for(const gas of [false,true]){
+    const s=create(),rivals=s.cars.slice(1)
+    assert.equal(s.rank,3)
+    run(s,240,{gas})
+    assert.ok(rivals.every(c=>c.forward>5&&c.progress>4))
+    for(let i=0;i<100/dt&&!rivals.every(c=>c.finish);i++)step(s,{gas})
+    assert.ok(rivals.every(c=>c.finish>50&&c.progress>=3*length))
+    assert.equal(s.rank,5)
+    if(gas)assert.ok(s.contacts>0)
+  }
+})
+test('three competitive laps establish the correct finishing order and freeze the result',()=>{
+  const s=create()
+  for(let i=0;i<3;i++)lap(s,19)
+  assert.ok(s.player.finish>60&&s.player.finish<=s.time)
+  assert.equal(s.rank,1)
+  const then=s.time
+  run(s,1000,{gas:true})
+  assert.equal(s.time,then)
+  assert.equal(s.laps.length,3)
 })
 test('braking on gravel takes longer than braking on tarmac',()=>{
   const stop=d=>{
-    const s=create();s.d=d
+    const s=create(false);s.d=d
     Object.assign(s.player,road(0,d),{vx:13})
     run(s,90,{brake:true})
     return s.player.forward
@@ -80,7 +129,7 @@ test('braking on gravel takes longer than braking on tarmac',()=>{
   assert.ok(stop(9.45)>stop(0))
 })
 test('two full laps without contacts, no rewards for reversing across the line',()=>{
-  const sim=create()
+  const sim=create(false)
   run(sim,65,{brake:true});run(sim,120,{gas:true})
   assert.equal(sim.laps.length,0)
   const time=lap(sim,16)
@@ -90,7 +139,7 @@ test('two full laps without contacts, no rewards for reversing across the line',
   assert.ok(sim.laps[0]>sim.laps[1])
 })
 test('recovery stops motion and invalidates the interrupted lap',()=>{
-  const sim=create()
+  const sim=create(false)
   run(sim,260,{gas:true,turn:.1})
   resetCar(sim)
   assert.equal(sim.player.vx,0)
@@ -100,10 +149,20 @@ test('recovery stops motion and invalidates the interrupted lap',()=>{
   assert.ok(elapsed>46&&sim.laps[0]<30&&!sim.invalid)
 })
 test('repeatable crash simulation keeps finite values and bounded position',()=>{
-  const s=create()
+  const s=create(false)
   for(let i=0;i<7200;i++){
     step(s,{turn:Math.sin(i/177),gas:true,hand:i%390<50,brake:i%760>690})
     assert.ok(Math.abs(s.d)<11.2)
     for(const c of s.cars)assert.ok(Number.isFinite(c.a+c.vx+c.vy+c.w))
   }
+})
+test('recovery uses the open lane between two cars without changing race distance',()=>{
+  const s=create(),p=s.player
+  s.cars.length=3
+  for(const [i,d] of [[1,-3.5],[2,3.5]])Object.assign(s.cars[i],road(0,d),{s:0,d,progress:0})
+  p.a=1
+  assert.ok(resetCar(s))
+  assert.equal(p.progress,0)
+  assert.equal(p.d,0)
+  assert.equal(p.a,0)
 })

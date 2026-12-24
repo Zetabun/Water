@@ -1,8 +1,8 @@
-import {tau,create,step,dt,resetCar,road,length,clamp,angle} from './yard-physics.js'
+import {tau,create,step,dt,resetCar,road,length,clamp,angle,laps,standings,numbers,drivers,zones,levels,severity} from './yard-physics.js?v=6'
 import {unlock,engine,stopSound,impactSound} from './sound.js?v=4'
 const $=q=>document.querySelector(q)
 const ui={panel:$('#panel'),play:$('#play'),title:$('#title'),screen:$('#screen'),map:$('#map')}
-const key='projectApex.yard.v5',opts={sound:true,auto:false,fixed:false,best:0}
+const key='projectApex.yard.v5',opts={sound:true,auto:false,fixed:false,solo:false,best:0}
 try{
   const old=JSON.parse(localStorage.getItem(key))
   for(const k in opts)if(typeof old?.[k]===typeof opts[k])opts[k]=old[k]
@@ -12,7 +12,7 @@ function fmt(t){
   const n=Math.round(t*100)
   return Math.floor(n/6000)+':'+String(Math.floor(n/100)%60).padStart(2,'0')+'.'+String(n%100).padStart(2,'0')
 }
-let state='title',race,view,last=0,lag=0,raf=0,popup='',expires=0
+let state='title',race,view,countdown,last=0,lag=0,raf=0,popup='',expires=0
 const input={gas:false,hand:false,brake:false,turn:0}
 const keys=new Set(),touches=new Map()
 function sync(){
@@ -68,27 +68,35 @@ function home(){
   state='title';ui.panel.close();cancelAnimationFrame(raf);release();stopSound()
   ui.play.hidden=true;ui.title.hidden=false
   $('#pb').textContent=opts.best?fmt(opts.best):'—'
-  $('#drive').disabled=false;$('#drive').firstChild.textContent='Drive now '
+  $('#drive').disabled=false
+  eventLabel()
+}
+function eventLabel(){
+  $('#mode').textContent=opts.solo?'Free drive':'Race'
+  $('#event').textContent=opts.solo?'437 m circuit':laps+' laps · '+drivers.length+' cars'
+  $('#drive').firstChild.textContent=opts.solo?'Drive now ':'Start race '
 }
 const button=(id,label,primary=false)=>'<button data-act="'+id+'" class="'+(primary?'yellow':'')+'">'+label+'</button>'
 function modal(title,body,back){
   ui.panel.innerHTML='<h2>'+title+'</h2>'+body
+  ui.panel.classList.toggle('compact',title==='Drive paused'||state==='results'&&back==='home')
   ui.panel.dataset.back=back
   if(!ui.panel.open)ui.panel.showModal()
   ui.panel.scrollTop=0
 }
 function options(){
   const lines=[['auto','Auto gas','On','Off'],['fixed','Camera','Fixed','Follow'],['sound','Sound','On','Off']]
+  if(state==='title')lines.unshift(['solo','Event','Free drive','Race'])
   modal('Drive settings',lines.map(([k,title,a,b])=>'<div class="line">'+title+'<button aria-pressed="'+opts[k]+'" data-act="'+k+'">'+(opts[k]?a:b)+'</button></div>').join('')+
     '<p>Auto gas accelerates until you brake. Fixed camera keeps the same viewing angle as you steer.</p>'+button('back','Done',true),'back')
 }
 function help(){
-  modal('How to drive','<p><b>Steer</b> with your left thumb. Press either side or drag the wheel. Release to straighten up.</p><p><b>Gas</b> accelerates. Hold <b>Brake</b> through a stop to reverse. Tap the <b>Handbrake</b> while turning to swing the rear out.</p><p>Follow the arrows and beat your best lap. You can push the four wrecks out of the way. Recovery cancels your current lap.</p><p>Keyboard &nbsp; WASD or arrows · Space for handbrake · R to recover · P to pause.</p>'+button('back','Got it',true),'back')
+  modal('How to drive','<p><b>Steer</b> with your left thumb. Press either side or drag the wheel. Release to straighten up.</p><p><b>Gas</b> accelerates. Hold <b>Brake</b> through a stop to reverse. Tap the <b>Handbrake</b> while turning to swing the rear out.</p><p>Race four rivals over three laps. Tap the car diagram to pause and check damage. Recover keeps damage and voids the lap time. Choose Free drive in the main settings for solo practice.</p><p>Keyboard &nbsp; WASD or arrows · Space for handbrake · R to recover · P to pause.</p>'+button('back','Got it',true),'back')
 }
 function pause(){
   if(state!=='play'&&state!=='pause')return
   state='pause';cancelAnimationFrame(raf);stopSound();release()
-  modal('Drive paused',button('resume','Resume',true)+button('recover','Recover car')+button('options','Settings')+button('help','How to drive')+button('restart','Restart session')+button('home','Exit to menu'),'resume')
+  modal('Drive paused',button('resume','Resume',true)+button('damage','Damage report')+button('recover','Recover car')+button('options','Settings')+button('help','How to drive')+button('restart','Restart session')+button('home','Exit to menu'),'resume')
 }
 window.addEventListener('resize',release)
 window.addEventListener('blur',()=>{if(state==='play')pause()})
@@ -99,8 +107,10 @@ ui.screen.addEventListener('webglcontextlost',e=>{
   modal('Graphics interrupted','<p>Reload to restart the session. Your best lap is saved.</p>'+button('reload','Reload',true),'reload')
 })
 function recover(){
-  resetCar(race);release();view(race,0,opts.fixed,true)
-  notify(race.invalid?'Recovered · lap void':'Ready',1.6)
+  if(!resetCar(race)){notify('Track blocked',1);return}
+  release();view(race,0,opts.fixed,true)
+  notify(race.invalid?'Recovered · time void':'Ready',1.6)
+  hud()
 }
 function notify(msg,sec){popup=msg;expires=race.time+sec}
 async function start(){
@@ -109,7 +119,7 @@ async function start(){
   if(!view){
     state='loading';$('#drive').disabled=true;$('#drive').firstChild.textContent='Loading… '
     try{
-      const module=await import('./yard-view.js?v=5')
+      const module=await import('./yard-view.js?v=6')
       view=await module.build(ui.screen)
     }catch(error){
       console.error(error);home()
@@ -117,7 +127,7 @@ async function start(){
       return
     }
   }
-  race=create();popup='';expires=0;lag=0
+  race=create(!opts.solo);countdown=race.racing?Math.round(3/dt):0;popup='';expires=0;lag=0
   ui.title.hidden=true;ui.play.hidden=false
   view(race,0,opts.fixed,true);hud();resume()
 }
@@ -134,6 +144,9 @@ function action(id){
     case 'home':home();break
     case 'resume':resume();break
     case 'pause':pause();break
+    case 'damage':report();break
+    case 'results':results();break
+    case 'solo':opts.solo=!opts.solo;save();eventLabel();options();break
     case 'back':state==='pause'?pause():ui.panel.close();break
     case 'recover':recover();resume();break
     case 'options':options();break
@@ -155,6 +168,7 @@ function map(){
   ctx.strokeStyle='#dadcd8';ctx.lineWidth=4;ctx.stroke(route)
   ctx.fillStyle='#ffb525';ctx.fillRect(-1,-47,3,14)
   for(const o of race.cars.slice(1)){
+    if(o.finish)continue
     ctx.fillStyle='#f47853';ctx.beginPath();ctx.arc(o.x,o.y,3.7,0,tau);ctx.fill()
   }
   const c=race.player
@@ -162,16 +176,71 @@ function map(){
   ctx.beginPath();ctx.moveTo(12,0);ctx.lineTo(-8,8);ctx.lineTo(-5,0);ctx.lineTo(-8,-8);ctx.closePath()
   ctx.fillStyle='#ffcb28';ctx.strokeStyle='#131415';ctx.lineWidth=2.5;ctx.stroke();ctx.fill()
 }
+const colours=['#69dfa2','#f5dc50','#ff962e','#ff5041','#e02268']
+const panels=[...document.querySelectorAll('[data-zone]')]
+const shortNames=['F left','Front','F right','L side','R side','R left','Rear','R right']
+let lastCar,lastRevision,lastRecent
+function damageHUD(c){
+  const recent=c.lastHit&&race.time-c.lastHit.time<1.65
+  if(lastCar===c&&lastRevision===c.revision&&lastRecent===recent)return
+  lastCar=c;lastRevision=c.revision;lastRecent=recent
+  const zone=recent?c.lastHit.zone:c.damage.indexOf(Math.max(...c.damage))
+  const level=severity(c.damage[zone])
+  panels.forEach((path,i)=>{
+    path.style.fill=colours[severity(c.damage[i])]
+    path.classList.toggle('impact',!!recent&&i===zone)
+  })
+  $('#area').textContent=level?shortNames[zone]:'Body'
+  $('#condition').textContent=levels[level]
+  $('#condition').style.color=colours[level]
+  $('#damage').ariaLabel='Damage report · '+(level?zones[zone]+' · ':'')+levels[level]
+}
+function report(){
+  const back=state==='results'?'results':state==='pause'?'back':'resume'
+  if(state==='play')pause()
+  const rows=race.player.damage.map((d,i)=>{
+    const l=severity(d)
+    return '<button class="part" data-zone-index="'+i+'"><span>'+zones[i]+'</span><b style="color:'+colours[l]+'">'+levels[l]+'</b><strong>'+(d>0?Math.max(1,Math.round(d*100)):0)+'%</strong></button>'
+  })
+  modal('Damage report','<div class="inspection"><div><canvas id="closeup" width="636" height="390"></canvas><small>Tap a part to inspect</small></div><div class="parts">'+rows.join('')+'</div></div>'+button(back,back==='resume'?'Resume':'Back',true),back)
+  const c=race.player
+  const select=i=>{
+    for(const row of ui.panel.querySelectorAll('.part'))row.setAttribute('aria-pressed',Number(row.dataset.zoneIndex)===i)
+    view.inspect(c,$('#closeup'),i)
+    $('#closeup').ariaLabel=zones[i]+' · '+levels[severity(c.damage[i])]
+  }
+  for(const row of ui.panel.querySelectorAll('.part'))row.onclick=()=>select(Number(row.dataset.zoneIndex))
+  select(c.damage.indexOf(Math.max(...c.damage)))
+}
+function results(){
+  state='results';release();stopSound()
+  const rows=standings(race).map((c,i)=>
+    '<div class="placing '+(c===race.player?'mine':'')+'"><b>'+(i+1)+'</b><span>#'+numbers[c.index]+' &nbsp; '+drivers[c.index]+'</span><time>'+(c.finish?fmt(c.finish):'Racing')+'</time></div>')
+  modal('Finished '+['1st','2nd','3rd','4th','5th'][race.rank-1],rows.join('')+
+    button('restart','Race again',true)+button('damage','Damage report')+button('home','Exit to menu'),'home')
+}
+const bends=[[52,'Right'],[119,'Right'],[172,'Right'],[212,'Left'],[284,'Hairpin R']]
+function direction(){
+  for(const [s,label] of bends){
+    const distance=s-race.s
+    if(distance>=-5&&distance<58)return label+(distance<4?'':' · '+Math.ceil(distance/5)*5+' m')
+  }
+  return ''
+}
 function hud(){
   const c=race.player
   $('#mph').textContent=Math.round(Math.hypot(c.vx,c.vy)*2.23694)
   $('#gear').textContent=c.forward<-.25?'R':c.forward<.25?'N':'D'
   $('#speed i').style.width=clamp(Math.abs(c.forward)/38*100,0,100)+'%'
-  $('#lap').textContent='LAP '+String(race.laps.length+1).padStart(2,'0')
+  $('#rank').textContent=race.racing?'P'+race.rank+'/'+race.cars.length:''
+  $('#lap').textContent='LAP '+(race.racing?Math.min(laps,race.lap)+'/'+laps:race.lap)
+  damageHUD(c)
   $('#clock').textContent=race.invalid?'VOID':fmt(race.time-race.lapStart)
-  $('#best').textContent=opts.best?fmt(opts.best):'—'
+  $('#best').textContent=opts.best?'PB '+fmt(opts.best):''
   const bad=Math.abs(angle(c.a-road(race.s).a))>1.92&&c.forward>2
-  const msg=expires>race.time?popup:bad?'Wrong way':!race.time?'Hold gas to start':''
+  const launch=race.racing&&(countdown>0||race.time<.75)
+  $('#message').classList.toggle('launch',launch)
+  const msg=launch?(countdown?Math.ceil(countdown*dt):'Go!'):expires>race.time?popup:bad?'Wrong way':!race.time?'Hold gas to start':direction()
   $('#message').hidden=!msg;$('#message').textContent=msg
   map()
 }
@@ -180,7 +249,7 @@ function frame(now){
   const delta=Math.min(.15,Math.max(0,(now-last)/1000));last=now;lag+=delta
   const u={...input,gas:input.gas||opts.auto&&!input.brake&&!input.hand}
   const hit=race.hit,n=race.laps.length
-  while(lag>=dt){step(race,u);lag-=dt}
+  while(lag>=dt){if(countdown>0)countdown--;else step(race,u);lag-=dt}
   if(hit!==race.hit&&opts.sound)impactSound()
   if(n<race.laps.length){
     const lap=race.laps.at(-1),pb=!opts.best||lap<opts.best
@@ -192,6 +261,7 @@ function frame(now){
     engine({v:Math.abs(c.forward),braking:c.braking,skid:c.slip},u.gas&&!u.brake)
   }
   view(race,delta,opts.fixed);hud()
-  raf=requestAnimationFrame(frame)
+  if(race.player.finish)results()
+  else raf=requestAnimationFrame(frame)
 }
 home()
