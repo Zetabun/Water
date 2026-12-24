@@ -224,10 +224,16 @@ test('front damage reduces acceleration, suspension loss pulls towards the damag
 })
 test('two wheel failures disable drive and recovery while leaving a wreck on the circuit',()=>{
   const s=create(),c=s.player
-  strike(s,0,23);run(s,24,{});strike(s,7,23)
+  strike(s,0,23);run(s,24,{})
+  s.cars[1]=create().cars[1]
+  strike(s,7,23)
   assert.equal(c.lost,2)
   assert.equal(resetCar(s),false)
-  assert.equal(standings(s).at(-1),c)
+  // A full-speed ram can now write off both cars. Check the remaining active driver.
+  const running=create().cars[2]
+  s.cars.push(running)
+  assert.equal(standings(s)[0],running)
+  assert.ok(c.wrecked)
   s.cars=[c]
   run(s,600,{gas:true})
   assert.ok(Math.hypot(c.vx,c.vy)<.1)

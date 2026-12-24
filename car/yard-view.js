@@ -1,6 +1,6 @@
 import * as T from './three.js'
-import {tau,road,length,tyres,angle,clamp,width,wheelZones} from './yard-physics.js?v=7'
-import {mesh,mat,artwork,box,carModel,batch,looseWheels} from './yard-models.js?v=7'
+import {tau,road,length,tyres,angle,clamp,width,wheelZones} from './yard-physics.js?v=8'
+import {mesh,mat,artwork,box,carModel,batch,looseWheels} from './yard-models.js?v=8'
 
 const {sin,cos,PI}=Math
 const loader=new T.TextureLoader()
@@ -367,6 +367,12 @@ export async function build(canvas){
     debris(sim.debris)
     fx(sim,delta,reset)
     renderer.render(scene,camera)
+  }
+  const projected=new T.Vector3()
+  render.anchor=c=>{
+    projected.set(c.x,1.55,c.y).project(camera)
+    if(Math.abs(projected.z)>1||Math.abs(projected.x)>1||Math.abs(projected.y)>1)return null
+    return [(projected.x+1)*50,(1-projected.y)*50]
   }
   render.inspect=inspect
   return render

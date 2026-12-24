@@ -1,6 +1,6 @@
 # Project Apex · Agent guide
 
-**Read this before starting work in `car/`.** This is the technical handover for both Project Apex games in [Zetabun/Water](https://github.com/Zetabun/Water). The playable baseline is v0.7, checked on 24 December 2026. Later commits may have changed the implementation. Check the current branch, user request, [player guide](README.md) and relevant source before relying on a number below.
+**Read this before starting work in `car/`.** This is the technical handover for both Project Apex games in [Zetabun/Water](https://github.com/Zetabun/Water). The playable baseline is v0.8, checked on 24 December 2026. Later commits may have changed the implementation. Check the current branch, user request, [player guide](README.md) and relevant source before relying on a number below.
 
 ## Start here
 
@@ -39,6 +39,8 @@ Paths in this guide are relative to `car/` unless stated otherwise.
 | [yard-view.js](yard-view.js) | `build` loads textures, builds the circuit and returns a reusable render function with `inspect`. Owns camera, player marker, shadows, skids, particles and resolution scaling. |
 | [yard-models.js](yard-models.js) | Procedural body panels, paint, numbered decals, wheels and lights. `carModel` returns the per-car update function. `batch`, `tessellate` and `crush` handle geometry. |
 | [sound.js](sound.js) | Shared Web Audio lifecycle and effects. Both games import it. Check both whenever its API or activation behaviour changes. |
+| [career.js](career.js), [career.test.js](career.test.js) | Pure career rules, safe restore, upgrade prices, repairs, salvage, checkpointing, payment and related regressions. |
+| [hq.js](hq.js), [hq.css](hq.css), [compound.js](compound.js) | Scrapyard navigation, garage and customisation, map drawing and site controls. The map redraws after changes and has no animation loop. |
 | [yard.test.js](yard.test.js) | Physics and race regressions. Its `lap` helper drives a simulated car towards a point ahead on the track. |
 
 ### Session and timing
@@ -47,7 +49,7 @@ Paths in this guide are relative to `car/` unless stated otherwise.
 - A race starts with the player in P3. The controller counts down three seconds in fixed ticks. Once the countdown ends, opponents launch even if the player gives no input. `create(false)` is solo practice. It has no countdown or opponents and waits for gas or brake before timing starts. Change Event on the title settings screen.
 - `frame(now)` caps elapsed time at 0.15 seconds, adds it to `lag` and consumes `dt = 1/120` second steps. One frame can contain many steps. Render and update the HUD afterwards. Keep movement, contact, timers and future scoring independent of display refresh rate.
 - `pause()` stops animation and sound and clears held controls. Only page hide and hidden-document events trigger background pausing. A visible window blur clears keyboard state and preserves captured touches. Never open the pause menu on blur alone. `resume()` resets the time reference. The same dialog serves settings, help, pause, inspection and results. Its back action depends on where it opened.
-- When `player.finish` becomes nonzero, simulation stops and `results()` shows the order at that instant. Unfinished active cars say “Racing”. Disabled and retired cars show DNF. Opening and closing the report can call `results()` again. **Never award money in dialog rendering.** A future payout needs a single guarded race-completion event.
+- When `player.finish` becomes nonzero, simulation stops and `results()` shows the order at that instant. Unfinished active cars say “Racing”. Disabled and retired cars show DNF. Opening and closing the report can call `results()` again. **Never award money in dialog rendering.** Only `complete()` calls the guarded `settle` function. Returning from inspection calls `results()` again without paying.
 
 - The race pause menu offers retirement with confirmation. Cancelling returns to pause. Confirming calls `retire(sim)`, marks the player retired, clears rank and freezes the race without a finish timestamp. Previously saved valid laps stand. Do not infer that every results screen is a finish. Solo sessions have no retirement action.
 
@@ -85,15 +87,15 @@ The array order is shared by `zones`, `car.damage`, the mesh, the SVG paths in d
 | 0.47 to below 0.76 | Heavy | Red |
 | 0.76 to 1 | Critical | Pink |
 
-1. A dent records `lastHit` and increments the affected car’s `revision`. The player’s separate `sim.hit` drives effects such as camera shake and impact sound. It is rate-limited and lacks attacker attribution. Future damage scoring needs the opposing car’s identity and the newly applied damage delta.
+1. A dent records `lastHit` and increments the affected car’s `revision`. The player’s separate `sim.hit` drives effects such as camera shake and impact sound. It is rate-limited and lacks attacker attribution. Scoring instead uses the delta returned by `dent` in `resolve`. The player is the first car in the pair because it occupies grid index 0.
 2. On first damage the model subdivides large triangles and saves rest positions. `crush` rebuilds from that rest pose, folds panels, darkens paint and moves affected wheels. Repeated rendering must not compound deformation. New races replace car objects and restore the mesh.
 3. `damageHUD` highlights the last hit for 1.65 seconds, then prioritises the latest missing wheel or the worst zone. Tap the diagram to pause. Each report row selects a close-up of the actual player mesh. `view.inspect` temporarily reparents the player group into an inspection scene and restores the group, viewport and main scene in `finally`.
-4. A centre-front reading above 47% progressively cuts engine output, up to 28%. Critical front damage emits dark smoke. Severe local damage can extinguish individual lamps. A new session clears damage. Recovery retains it. Scrap drops and persistent repairs are still planned.
+4. A centre-front reading above 47% progressively cuts engine output, up to 28%. Critical front damage emits dark smoke. Severe local damage can extinguish individual lamps. Race damage is persistent. Practice starts fresh and never writes to the career. Recovery retains damage.
 
 ### Wheel failure and handling
 
 - Only direct wheel-arch contact loads a mount in `strikeWheel`. Mount wear is separate from the body percentages and uses the same corner indices 0, 2, 5 and 7 in `car.suspension`. Bumper and door damage alone cannot tear off adjacent wheels. Wear above 0.32 bends the hub. Detachment requires cumulative stress of at least 1, a closing speed of at least 10 m/s and at least 85% damage to that corner. Exactly 1 in the saved simulation state means detached. Each mount fails once.
-- `drive` applies axle-specific grip loss, weaker braking and extra drag. Uneven wear pulls the car towards the affected side. Losing two wheels disables power, recovery and finishing. AI stops piloting a disabled car. Its hull stays on track and can be pushed. The player can inspect and retire or restart. A wreck never forces a pause.
+- `drive` applies axle-specific grip loss, weaker braking and extra drag. Uneven wear pulls the car towards the affected side. Losing two wheels disables power, recovery and finishing. AI stops piloting a disabled car. Its hull stays on track and can be pushed. The player can inspect and retire. Trying to race a write-off routes to the garage. A wreck never forces a pause.
 - `sim.debris` advances in fixed steps through `rollDebris`. Loose wheels inherit velocity, bounce against the ground and barriers, then settle. These are visual obstacles only. `looseWheels` pools meshes outside the inspection scene. The car model hides the detached wheel, exposes the brake and suspension, and drops the affected corner. Scraping produces sparks. Clear the debris list on restart, never on recovery.
 - A white cross on the HUD marks each missing wheel. The report uses mechanical labels alongside panel percentages. Selecting a row shows the underlying body severity and any applicable mechanical condition.
 
@@ -124,10 +126,11 @@ Sound activation happens from a start or resume gesture. Audio failure must leav
 
 | Storage key | Contents |
 | --- | --- |
+| `projectApex.breakers.career.v1` | Cash and scrap, upgrades, name, theme, site order, race counts, body and suspension wear and pending salvage. |
 | `projectApex.yard.v5` | `sound` defaults true. `auto`, `fixed` and `solo` default false. `best` is the quickest valid lap in seconds, initially 0. Both Yard modes share it. |
 | `projectApex.park.v1` | Touring cash, race and win counts, paint, number, upgrades, parts, records, best streak, personal best, graphics, pedal, audio and vibration preferences. |
 
-The Yard still uses the v5 key in v0.7. Keep storage keys independent of display versions and cache tokens. Yard loads known properties of matching type and catches storage errors. Rookie Park validates through `restore` and has a storage warning. Both use browser-local data on the current origin. Test migrations with an isolated profile, missing fields and corrupted input. Preserve existing saves and never clear all site storage to fix a racing save.
+The Yard still uses the v5 key in v0.8. Keep storage keys independent of display versions and cache tokens. Yard loads known properties of matching type and catches storage errors. Rookie Park validates through `restore` and has a storage warning. Both use browser-local data on the current origin. Test migrations with an isolated profile, missing fields and corrupted input. Preserve existing saves and never clear all site storage to fix a racing save.
 
 ## Preserved Rookie Park implementation
 
@@ -140,21 +143,22 @@ The Yard still uses the v5 key in v0.7. Keep storage keys independent of display
 
 The intended loop is mobile-first contact racing in a battered starter car, building towards a scrapyard HQ. The current player car is the fictional yellow No. 27 1974 Braddock V8. Maintain readable racing lines, weighty steering, visible crash consequences and the worn industrial style.
 
-The following are planned ideas. Use the current request to decide what to build next.
+### Career lifecycle in v0.8
 
-1. Extend the two-wheel disablement rule into a broader write-off and salvage system.
-2. Cash for finishing position and damage inflicted on other racers. Avoid double counting repeated contact, recovery, report views or restarts.
-3. Tap written-off competitors to harvest scrap once per wreck.
-4. Spend cash and scrap on repairs, car upgrades and distinct scrapyard facilities. Define save migration and progression rules before committing persistent changes.
-
-Rookie Park’s economy is a useful example of guarded rewards. Keep its data separate. No payout amounts, salvage values or HQ upgrade costs have been settled for the Yard.
+- `restore` validates the independent career record. Old installs start with £200 and 20 scrap. `equip` copies part levels, body and suspension into a new competitive car. `checkpoint` copies back changed damage on revision updates. Avoid sharing mutable arrays. Free drive bypasses the career, including its parts and payments.
+- A car is written off at two missing wheels or a cumulative panel damage threshold. Player threshold is 5. Rival threshold is 2, reduced by 0.45 after losing a wheel. The common `wrecked` flag stops pilot and drive, prohibits recovery and finishing, and excludes the wreck from active classification. A written-off player's Race action opens the garage. A free patch only applies when a rebuild is unaffordable. It leaves wear.
+- After a competitor is written off, `render.anchor` projects the car onto the HUD. Tap its tag for instant `strip` credit. At a finish or retirement, `settle` places every unclaimed rival index into `stock`. Entries are per wreck, so the same driver may occur across races. `dismantle` removes a single entry. Both methods use `wreckYield`. A claimed wreck must never be paid twice.
+- `resolve` credits newly inflicted panel damage proportional to the player's contribution to closing speed. Wall impacts, passive hits, saturated panels and already wrecked targets cannot be farmed for damage money. `impactCash` pays £42 per equivalent full panel. Finishing awards £240, £185, £145, £110 or £85 plus 9 scrap before facility bonuses. Confirmation of retirement banks damage money and wrecks without any finish prize. Restart or exit forfeits unbanked rewards. Never trigger settlement from a dialog or HUD.
+- Facility and part IDs are stable indices. Swap `order` values to move buildings without swapping benefits. Workshop reduces repair costs, Crusher improves scrap, Office increases cash prizes and Tuning shop unlocks higher part levels then discounts them. Three facility levels earned anywhere raise the compound rank once. Only successful transactions should grant that reward. Current prices and limits are in `career.js`.
+- The four `mods` entries change power, corner grip, impact resistance and braking. Their first upgrades add intake hardware, wider tyres, steel protection and brake calipers to the existing model. Check transitions from career to practice because the renderer is reused.
+- Career data stays on this device. No server or offline income exists. Keep future features compatible with existing saves. Prioritise balancing race income, repair bills and salvage frequency using actual play sessions.
 
 ## Verification
 
-Run both suites after changes. The v0.7 baseline has 19 Yard tests and 12 touring tests. The tests exercise simulation and progression. They do not prove the browser loaded the 3D scene, rendered the right panel, captured touch or played sound.
+Run the test suites after changes. The v0.8 baseline has 19 Yard tests, 8 career tests and 12 touring tests. The tests exercise simulation and progression. They do not prove the browser loaded the 3D scene, rendered the right panel, captured touch or played sound.
 
 ```sh
-node --test car/yard.test.js
+node --test car/yard.test.js car/career.test.js
 node --test car/core.test.js
 git diff --check
 git status --short
@@ -180,15 +184,16 @@ Use a WebGL 2 browser. Check WebKit and Chromium where available. Test landscape
 
 - **Launch and race.** Check the console and network for failed modules or textures. Start a race, verify countdown, movement of four rivals, ranking and the first bend preview. Drive a full race and check finish order, report, restart and saved best after reload.
 - **Handling.** Hold gas and steer simultaneously, add handbrake, release one finger, slide off a pedal, cancel a touch and pause. Check reverse, auto gas, returning from the background and lack of text selection on long presses.
-- **Damage.** Overshoot a bend into tyres, then try a side impact and a car-to-car hit. Compare panel location, severity and visible deformation. Open the diagram, check the clock stops and tap all eight rows. Resume, recover and restart. Recovery must preserve dents, while restart should clear them.
+- **Damage.** Overshoot a bend into tyres, then try a side impact and a car-to-car hit. Compare panel location, severity and visible deformation. Open the diagram, check the clock stops and tap all eight rows. Resume, recover and restart. Recovery and a race restart must preserve dents. Practice must always start clean.
 - **Failures and retirement.** Drive straight into the outside tyres in Free drive. Check that the front-left wheel separates, the exposed hub shows in inspection and recovery preserves the failure. Try cancelling retirement during a race, then confirm and reopen inspection from the DNF screen. Verify no finish time or place is awarded. Test a visible focus loss separately from actual backgrounding.
+- **Scrapyard.** Edit the name, colour and layout. Reload, check upgrades and insufficient funds, finish a race, reopen results, repair and return to the grid. Test track collection and pending salvage separately. Test the free patch on a broke write-off using isolated test data.
 - **Modes and persistence.** Play solo, toggle fixed and follow cameras, rotate the screen, reload and check settings. Visit Rookie Park, try both pedal modes, verify the graphics switch if shared assets changed, then return to the Yard.
 - **Second pass.** Review changed files and any generated output. Repeat the reproduction steps on the final revision. Separate automated, emulated and physical-device results in the handover.
 
 ## Publication
 
 1. The current published location is [GitHub Pages under /Water/car/](https://zetabun.github.io/Water/car/), sourced from `main`. Preserve the repository’s existing root app and `.nojekyll`. Keep asset URLs relative so deployment under the project subpath works.
-2. For a runtime release, check the visible version in `index.html` and cache references. The v0.7 Yard uses `?v=7` on its CSS, entry script, view, models and physics imports. Both games use `sound.js?v=4`. Check the complete import chain, including dynamic imports, when bumping changed modules. Keep all imports of one module on the same URL. Documentation-only changes need no game version bump.
+2. For a runtime release, check the visible version in `index.html` and cache references. The v0.8 Yard uses `?v=8` on its CSS, entry script, view, models, HQ, career and physics imports. Both games use `sound.js?v=4`. Check the complete import chain, including dynamic imports, when bumping changed modules. Keep all imports of one module on the same URL. Documentation-only changes need no game version bump.
 3. Review and stage only intended paths. When publishing is requested, confirm the target branch and latest commit first. If the branch moved, integrate concurrent work and rerun relevant checks. When using the GitHub connector, base the tree on the existing one and use the expected branch SHA for a non-forced update.
 4. Verify the remote commit and changed files. For runtime releases, wait for Pages to update and check the live entry point, versioned modules and assets against the tested revision. Check both game links. A successful push alone does not verify deployment.
 5. Keep this guide and [README.md](README.md) current when architecture, controls, save formats, tests, release paths or implemented features change. Record what shipped, what remains planned and any unverified behaviour.

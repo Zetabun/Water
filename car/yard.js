@@ -1,7 +1,23 @@
-import {tau,create,step,dt,resetCar,road,length,clamp,angle,laps,standings,numbers,drivers,zones,levels,severity,retire} from './yard-physics.js?v=7'
+import {careerKey,restore,offRoad,condition,equip,checkpoint,strip,wreckYield,settle,impactCash} from './career.js?v=8'
+import {setupHQ} from './hq.js?v=8'
+import {tau,create,step,dt,resetCar,road,length,clamp,angle,laps,standings,numbers,drivers,zones,levels,severity,retire} from './yard-physics.js?v=8'
 import {unlock,engine,stopSound,impactSound} from './sound.js?v=4'
 const $=q=>document.querySelector(q)
 const ui={panel:$('#panel'),play:$('#play'),title:$('#title'),screen:$('#screen'),map:$('#map')}
+let profile=restore()
+try{profile=restore(localStorage.getItem(careerKey))}catch{}
+function saveCareer(){
+  try{localStorage.setItem(careerKey,JSON.stringify(profile));return true}
+  catch{return false}
+}
+const showHQ=setupHQ($('#hq'),profile,saveCareer,home,()=>{
+  opts.solo=false;save();start()
+})
+function headquarters(tab=0){
+  cancelAnimationFrame(raf);release();stopSound();ui.panel.close()
+  state='hq';ui.title.hidden=true;ui.play.hidden=true
+  showHQ(tab)
+}
 const key='projectApex.yard.v5',opts={sound:true,auto:false,fixed:false,solo:false,best:0}
 try{
   const old=JSON.parse(localStorage.getItem(key))
@@ -65,16 +81,17 @@ window.addEventListener('keydown',e=>{
 })
 window.addEventListener('keyup',e=>{if(keys.delete(aliases[e.code]||e.code))sync()})
 function home(){
-  state='title';ui.panel.close();cancelAnimationFrame(raf);release();stopSound()
+  state='title';$('#hq').hidden=true;ui.panel.close();cancelAnimationFrame(raf);release();stopSound()
   ui.play.hidden=true;ui.title.hidden=false
   $('#pb').textContent=opts.best?fmt(opts.best):'—'
   $('#drive').disabled=false
   eventLabel()
 }
 function eventLabel(){
+  $('#wallet').textContent='£'+profile.cash+' · '+profile.scrap+' scrap'
   $('#mode').textContent=opts.solo?'Free drive':'Race'
   $('#event').textContent=opts.solo?'437 m circuit':laps+' laps · '+drivers.length+' cars'
-  $('#drive').firstChild.textContent=opts.solo?'Drive now ':'Start race '
+  $('#drive').firstChild.textContent=opts.solo?'Drive now ':offRoad(profile)?'Repair car ':'Start race '
 }
 const button=(id,label,primary=false)=>'<button data-act="'+id+'" class="'+(primary?'yellow':'')+'">'+label+'</button>'
 function modal(title,body,back){
@@ -91,12 +108,12 @@ function options(){
     '<p>Auto gas accelerates until you brake. Fixed camera keeps the same viewing angle as you steer.</p>'+button('back','Done',true),'back')
 }
 function help(){
-  modal('How to drive','<p><b>Steer</b> with your left thumb. Press either side or drag the wheel. Release to straighten up.</p><p><b>Gas</b> accelerates. Hold <b>Brake</b> through a stop to reverse. Tap the <b>Handbrake</b> while turning to swing the rear out.</p><p>Race four rivals over three laps. Tap the car diagram to pause and check damage. Recover keeps damage and voids the lap time. A severe corner hit can tear off a wheel. Two missing wheels disable the car. Pause to retire with a DNF or restart. Choose Free drive in the main settings for solo practice.</p><p>Keyboard &nbsp; WASD or arrows · Space for handbrake · R to recover · P to pause.</p>'+button('back','Got it',true),'back')
+  modal('How to drive','<p><b>Steer</b> with your left thumb. Press either side or drag the wheel. Release to straighten up.</p><p><b>Gas</b> accelerates. Hold <b>Brake</b> through a stop to reverse. Tap the <b>Handbrake</b> while turning to swing the rear out.</p><p>Race four rivals over three laps. Tap the car diagram to pause and check damage. Recover keeps damage and voids the lap time. Race damage carries over. Earn cash for position and damage dealt, then upgrade your Scrapyard HQ. Tap a wreck to strip it or collect it from Salvage after the race. Free drive uses a stock car and pays no rewards.</p><p>A severe corner hit can tear off a wheel. Two missing wheels disable the car. Pause to retire with a DNF or restart. Choose Free drive in the main settings for solo practice.</p><p>Keyboard &nbsp; WASD or arrows · Space for handbrake · R to recover · P to pause.</p>'+button('back','Got it',true),'back')
 }
 function pause(){
   if(state!=='play'&&state!=='pause')return
   state='pause';cancelAnimationFrame(raf);stopSound();release()
-  const disabled=race.player.lost>=2
+  const disabled=race.player.wrecked
   const recoverButton=disabled?'':button('recover','Recover car')
   const retireButton=race.racing?button('retire','Retire from race'):''
   modal('Drive paused',button('resume','Resume',true)+button('damage','Damage report')+
@@ -117,7 +134,7 @@ ui.screen.addEventListener('webglcontextlost',e=>{
   modal('Graphics interrupted','<p>Reload to restart the session. Your best lap is saved.</p>'+button('reload','Reload',true),'reload')
 })
 function recover(){
-  if(race.player.lost>=2)return
+  if(race.player.wrecked)return
   if(!resetCar(race)){notify('Track blocked',1);return}
   release();view(race,0,opts.fixed,true)
   notify(race.invalid?'Recovered · time void':'Ready',1.6)
@@ -126,11 +143,14 @@ function recover(){
 function notify(msg,sec){popup=msg;expires=race.time+sec}
 async function start(){
   if(state==='loading')return
+  if(!opts.solo&&offRoad(profile)){headquarters(1);return}
+  if(state==='hq'&&!view){ui.title.hidden=false;eventLabel()}
+  $('#hq').hidden=true
   if(opts.sound)unlock()
   if(!view){
     state='loading';$('#drive').disabled=true;$('#drive').firstChild.textContent='Loading… '
     try{
-      const module=await import('./yard-view.js?v=7')
+      const module=await import('./yard-view.js?v=8')
       view=await module.build(ui.screen)
     }catch(error){
       console.error(error);home()
@@ -139,6 +159,8 @@ async function start(){
     }
   }
   race=create(!opts.solo);countdown=race.racing?Math.round(3/dt):0;popup='';expires=0;lag=0
+  equip(profile,race)
+  $('#pickups').replaceChildren()
   ui.title.hidden=true;ui.play.hidden=false
   view(race,0,opts.fixed,true);hud();resume()
 }
@@ -153,6 +175,9 @@ function action(id){
     case 'drive':case 'restart':start();break
     case 'reload':location.reload();break
     case 'home':home();break
+    case 'hq':headquarters();break
+    case 'garage':headquarters(1);break
+    case 'salvage':headquarters(2);break
     case 'resume':resume();break
     case 'pause':pause();break
     case 'damage':report();break
@@ -163,7 +188,7 @@ function action(id){
         button('back','Cancel',true)+button('confirm-retire','Confirm retirement'),'back')
       break
     case 'confirm-retire':
-      if(state==='pause'&&retire(race))results()
+      if(state==='pause'&&retire(race))complete()
       break
     case 'solo':opts.solo=!opts.solo;save();eventLabel();options();break
     case 'back':state==='pause'?pause():ui.panel.close();break
@@ -188,7 +213,7 @@ function map(){
   ctx.fillStyle='#ffb525';ctx.fillRect(-1,-47,3,14)
   for(const o of race.cars.slice(1)){
     if(o.finish)continue
-    ctx.fillStyle=o.lost>=2?'#888':'#f47853';ctx.beginPath();ctx.arc(o.x,o.y,3.7,0,tau);ctx.fill()
+    ctx.fillStyle=o.wrecked?'#888':'#f47853';ctx.beginPath();ctx.arc(o.x,o.y,3.7,0,tau);ctx.fill()
   }
   const c=race.player
   ctx.translate(c.x,c.y);ctx.rotate(c.a)
@@ -241,16 +266,45 @@ function report(){
   for(const row of ui.panel.querySelectorAll('.part'))row.onclick=()=>select(Number(row.dataset.zoneIndex))
   select(c.failure?.zone??c.damage.indexOf(Math.max(...c.damage)))
 }
+function complete(){
+  if(settle(profile,race))race.unsaved=!saveCareer()
+  results()
+}
 function results(){
   state='results';release();stopSound()
   const rows=standings(race).map((c,i)=>{
-    const out=c.retired||c.lost>=2
+    const out=c.retired||c.wrecked
     const result=out?'DNF':c.finish?fmt(c.finish):'Racing'
     return '<div class="placing '+(c===race.player?'mine':'')+'"><b>'+(out?'—':i+1)+'</b><span>#'+numbers[c.index]+' &nbsp; '+drivers[c.index]+'</span><time>'+result+'</time></div>'
   })
   const title=race.player.retired?'Retired · DNF':'Finished '+['1st','2nd','3rd','4th','5th'][race.rank-1]
-  modal(title,rows.join('')+
-    button('restart','Race again',true)+button('damage','Damage report')+button('home','Exit to menu'),'home')
+  const {prize,bonus,scrap,wrecks}=race.payout
+  const breakdown='<div class="earnings"><span>Place <b>£'+prize+'</b></span><span>Damage <b>£'+bonus+'</b></span><span>Scrap <b>+'+(scrap+race.recovered)+'</b></span></div>'
+  const lot=wrecks?button('salvage','Strip '+wrecks+' wreck'+(wrecks===1?'':'s')):''
+  modal(title,breakdown+rows.join('')+
+    (race.unsaved?'<p>Storage unavailable · session only</p>':'')+
+    button('garage','Scrapyard HQ · '+(offRoad(profile)?'Rebuild':condition(profile)+'% body'),true)+
+    lot+button('restart',offRoad(profile)?'Repair car':'Race again')+
+    button('damage','Damage report')+button('home','Exit to menu'),'home')
+}
+function pickups(){
+  for(const c of race.cars){
+    if(c===race.player||!c.wrecked||c.stripped)continue
+    if(!c.pickup){
+      const el=document.createElement('button')
+      el.className='strip-car';el.textContent='+'+wreckYield(profile)+' scrap'
+      el.ariaLabel='Strip car '+numbers[c.index]+' for scrap'
+      el.onclick=()=>{
+        if(state!=='play')return
+        const n=strip(profile,race,c)
+        if(n){el.remove();notify(saveCareer()?'+'+n+' scrap':'Session only',1.5)}
+      }
+      $('#pickups').append(el);c.pickup=el
+    }
+    const xy=view.anchor(c)
+    c.pickup.hidden=!xy
+    if(xy){c.pickup.style.left=xy[0]+'%';c.pickup.style.top=xy[1]+'%'}
+  }
 }
 const bends=[[52,'Right'],[119,'Right'],[172,'Right'],[212,'Left'],[284,'Hairpin R']]
 function direction(){
@@ -265,7 +319,7 @@ function hud(){
   $('#mph').textContent=Math.round(Math.hypot(c.vx,c.vy)*2.23694)
   $('#gear').textContent=c.forward<-.25?'R':c.forward<.25?'N':'D'
   $('#speed i').style.width=clamp(Math.abs(c.forward)/38*100,0,100)+'%'
-  $('#rank').textContent=c.lost>=2?'OUT':race.racing?'P'+race.rank+'/'+race.cars.length:''
+  $('#rank').textContent=c.wrecked?'OUT':race.racing?'P'+race.rank+'/'+race.cars.length:''
   $('#lap').textContent='LAP '+(race.racing?Math.min(laps,race.lap)+'/'+laps:race.lap)
   damageHUD(c)
   $('#clock').textContent=race.invalid?'VOID':fmt(race.time-race.lapStart)
@@ -275,16 +329,19 @@ function hud(){
   $('#message').classList.toggle('launch',launch)
   const failed=c.failure&&race.time-c.failure.time<2.25
   const stopped=race.racing?'Disabled · Pause to retire':'Disabled · Pause to restart'
-  const msg=c.lost>=2?stopped:failed?shortNames[c.failure.zone]+' wheel off':launch?(countdown?Math.ceil(countdown*dt):'Go!'):expires>race.time?popup:bad?'Wrong way':!race.time?'Hold gas to start':direction()
+  const msg=c.wrecked?stopped:failed?shortNames[c.failure.zone]+' wheel off':launch?(countdown?Math.ceil(countdown*dt):'Go!'):expires>race.time?popup:bad?'Wrong way':!race.time?'Hold gas to start':direction()
   $('#message').hidden=!msg;$('#message').textContent=msg
-  map()
+  map();pickups()
 }
 function frame(now){
   if(state!=='play')return
   const delta=Math.min(.15,Math.max(0,(now-last)/1000));last=now;lag+=delta
   const u={...input,gas:input.gas||opts.auto&&!input.brake&&!input.hand}
-  const hit=race.hit,n=race.laps.length
+  const hit=race.hit,n=race.laps.length,before=impactCash(race)
   while(lag>=dt){if(countdown>0)countdown--;else step(race,u);lag-=dt}
+  if(checkpoint(profile,race)&&!saveCareer())notify('Session only',1.8)
+  const earned=impactCash(race)-before
+  if(earned>0)notify('Damage +£'+earned,1)
   if(hit!==race.hit&&opts.sound)impactSound()
   if(n<race.laps.length){
     const lap=race.laps.at(-1),pb=!opts.best||lap<opts.best
@@ -296,7 +353,7 @@ function frame(now){
     engine({v:Math.abs(c.forward),braking:c.braking,skid:c.slip},u.gas&&!u.brake)
   }
   view(race,delta,opts.fixed);hud()
-  if(race.player.finish)results()
+  if(race.player.finish)complete()
   else raf=requestAnimationFrame(frame)
 }
 home()

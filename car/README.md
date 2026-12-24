@@ -1,4 +1,4 @@
-# Project Apex v0.7 · Breaker’s Yard
+# Project Apex v0.8 · Breaker’s Yard
 
 **Working on the code?** Read [AGENTS.md](AGENTS.md) before making changes.
 
@@ -8,7 +8,7 @@ Race the 1974 Braddock V8 against four computer-controlled drivers for three lap
 
 - Tap the car diagram to pause and inspect the eight body zones. It highlights the latest impact, then prioritises a lost wheel or the worst remaining damage. A white cross marks each missing wheel. The report lists percentages and five severity levels from intact to critical. Tap a row to view the actual bodywork from that side. You can also open the report after finishing.
 - Damage affects all five cars. A hard front impact can reduce power. Wheel strikes can bend the hub, upset steering or tear the wheel away. A missing front wheel costs steering grip and braking, while rear damage reduces traction. You can limp on three wheels. Losing two disables the car. The detached wheels bounce and roll but cannot damage other cars.
-- Choose **Pause → Retire from race** and confirm to end with a DNF. Your best valid lap is kept. Inspect the damage, race again or return to the menu. Free drive has Restart session instead. A new session resets the car. Persistent repairs, salvage and the scrapyard economy are still to come.
+- Choose **Pause → Retire from race** and confirm to end with a DNF. Your best valid lap is kept. Inspect the damage, race again or return to the menu. Free drive has Restart session instead. Retirement keeps damage earnings and sends unclaimed wrecks to Salvage. Exiting or restarting without a result forfeits unbanked rewards. Damage persists in races. Free drive always uses a fresh stock car.
 - Switching away from the page pauses play. Brief focus changes while the game remains visible no longer open the pause menu.
 - The follow camera looks into bends and pulls back with speed. Look for the turn direction and distance above the car. Choose Free drive under Event in the main settings for solo practice.
 - In landscape, steer with your left thumb and use Gas, Brake and Handbrake with your right. Press either side of the wheel or drag across it to adjust the steering angle. Lift to recentre.
@@ -17,9 +17,27 @@ Race the 1974 Braddock V8 against four computer-controlled drivers for three lap
 - Recover from the pause menu to straighten the car. Recovery preserves damage and race progress. That lap still counts for position but is ineligible for a personal best.
 - Keyboard controls are WASD or arrows, Space for the handbrake, R to recover and P or Escape to pause.
 
+## Your scrapyard
+
+Open **Scrapyard HQ** from the title screen. You start with £200, 20 scrap and a stock Braddock. Select a building on the map to see the cost and effect of its next upgrade. Each building has three upgrades. Every three upgrades across the site promote your yard and pay £100 and 10 scrap.
+
+| Facility | What it improves |
+| --- | --- |
+| Workshop | Cuts cash and scrap costs for repairs by 15% per level |
+| Crusher | Adds 4 scrap per wreck and 2 per finish per level |
+| Office | Adds 12% of the base finishing prize per level |
+| Tuning shop | Unlocks parts levels 2 and 3, then discounts parts by 20% |
+
+- **Customise** lets you rename the site, choose a colour and tap two buildings to swap their locations.
+- **Garage** lets you fix individual areas, repair everything, or improve the engine, tyres, armour and brakes. You can race a damaged car. Losing two wheels or exhausting body condition requires repairs. A free emergency patch is available if you cannot afford a full rebuild of a written-off car.
+- **Race** pays £85–£240 for position plus cash for damage you cause to rival cars. Completing a race gives at least 9 scrap. A DNF earns no finishing prize or finish scrap.
+- **Salvage** holds unclaimed wrecks after a finish or retirement. Tap a gold scrap tag above a wreck on track to strip it immediately, or tap its scrap button here later. Each wreck pays once.
+
+Career progress is local to this browser under `projectApex.breakers.career.v1`. Clearing site data erases it. There is no cloud sync.
+
 WebGL 2 is required for the 3D yard. The internal render resolution and shadows adapt to sustained slow frames. The yard uses its own local storage key, `projectApex.yard.v5`, leaving the original career intact.
 
-Run locally with `python3 -m http.server 8000` from the repository root and open `http://localhost:8000/car/`. Run both test suites with `node --test car/*.test.js`. The new simulation is in `yard-physics.js`, the scene in `yard-view.js` and `yard-models.js`, and the controls and session in `yard.js`.
+Run locally with `python3 -m http.server 8000` from the repository root and open `http://localhost:8000/car/`. Run the tests with `node --test car/*.test.js`. The new simulation is in `yard-physics.js`, the scene in `yard-view.js` and `yard-models.js`, and the controls and session in `yard.js`.
 
 Three.js r163 and Barlow Condensed are distributed locally with their respective licence files. The cover illustration and material textures were generated for the prototype. The car, circuit and obstacles are original 3D meshes constructed at runtime.
 

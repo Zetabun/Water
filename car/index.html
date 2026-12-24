@@ -8,12 +8,13 @@
 <title>Project Apex · Breaker’s Yard</title>
 <link rel="icon" href="./icon.svg">
 <link rel="preload" href="./grid.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./yard.css?v=7">
+<link rel="stylesheet" href="./yard.css?v=8">
+<link rel="stylesheet" href="./hq.css?v=8">
 </head>
 <body>
 <main id="title">
   <div class="photo"></div>
-  <header><div class="brand"><i></i> PROJECT APEX <small>v0.7</small></div>
+  <header><div class="brand"><i></i> PROJECT APEX <small>v0.8</small></div>
     <div class="actions"><button class="square" data-act="help" aria-label="How to drive">?</button>
     <button class="square" data-act="options" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M3 6h5m4 0h9M3 12h10m4 0h4M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></button></div>
   </header>
@@ -22,10 +23,12 @@
     <h1>BREAKER’S<br><strong>YARD</strong></h1>
     <div class="car"><b>27</b>1974 BRADDOCK V8</div>
     <button class="yellow" id="drive" data-act="drive">Start race <svg viewBox="0 0 24 24"><path d="m4 3 8 9-8 9m9-18 8 9-8 9"/></svg></button>
+    <button id="yard-link" data-act="hq">Scrapyard HQ <small id="wallet"></small></button>
     <div class="record">Best lap <span id="pb">—</span></div>
   </article>
   <a class="classic" href="./touring.html">Touring cars <span>↗︎</span></a>
 </main>
+<section id="hq" hidden aria-label="Scrapyard headquarters"></section>
 <section id="play" hidden>
   <canvas id="screen" aria-label="Breaker’s Yard driving simulation"></canvas>
   <div id="hud">
@@ -59,6 +62,7 @@
       </svg>
       <small id="area">Body</small><b id="condition">Intact</b>
     </button>
+    <div id="pickups"></div>
     <div id="message" hidden></div>
     <div id="steer" role="slider" tabindex="0" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
       <svg viewBox="0 0 24 24"><path d="M16 4 8 12l8 8"/></svg>
@@ -74,6 +78,6 @@
   </div>
 </section>
 <dialog id="panel"></dialog>
-<script type="module" src="./yard.js?v=7"></script>
+<script type="module" src="./yard.js?v=8"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-import {numbers} from './yard-physics.js?v=7'
+import {numbers} from './yard-physics.js?v=8'
 import * as T from './three.js'
 const half=Math.PI/2
 const group=parent=>{const root=new T.Group();parent.add(root);return root}
@@ -260,6 +260,23 @@ export function carModel(scene,tex,index){
     // Visible cross brace on the rear glass.
     for(const k of [-1,1])quad(body,black,[-1.52,1.055,-.6*k],[-1.52,1.055,-.54*k],[-.88,h+.005,.6*k],[-.88,h+.005,.54*k])
   }
+  // Each upgrade uses its own material so it can be hidden in practice.
+  // Welded components join the deformable body and share its rest pose.
+  let intake,guard,calipers
+  if(index===0){
+    intake=mat(0x242629,null,54);guard=mat(0x7b807f,null,78)
+    calipers=mat(0xcc3921,null,25)
+    box(body,intake,1.55,1.077,0,.76,.15,.68)
+    for(const z of [-.20,0,.20])box(body,intake,1.63,1.16,z,.58,.055,.075)
+    for(const k of [-1,1]){
+      box(body,guard,0,.49,k*1.025,1.92,.11,.082)
+      for(const z of [-.8,.8])box(body,guard,k*2.51,.56,z,.12,.52,.098)
+      box(body,guard,k*2.55,.44,0,.12,.13,1.96)
+    }
+    for(const hub of wheels){
+      hub.caliper=box(root,calipers,0,0,0,.115,.18,.045)
+    }
+  }
   batch(body)
   let current,revision=0,sag=0,roll=0,pitch=0
   return c=>{
@@ -268,12 +285,21 @@ export function carModel(scene,tex,index){
     if(current!==c||c.revision!==revision){
       if(c.revision||revision)crush(body,c.damage)
       current=c;revision=c.revision
+      if(index===0){
+        intake.visible=c.mods[0]>0;guard.visible=c.mods[2]>0
+        calipers.visible=c.mods[3]>0
+      }
       sag=roll=pitch=0
       for(const hub of wheels){
         const side=hub.position.z<0?-1:1
         const axle=hub.zone<3?1:-1
         const wear=c.suspension[hub.zone],d=c.damage[hub.zone],off=wear===1
         hub.visible=!off;hub.stub.visible=off
+        if(hub.caliper){
+          hub.scale.z=1+.075*c.mods[1]
+          hub.caliper.visible=!off
+          hub.caliper.position.set(axle*(1.51-.22*d)-.15,.39,side*(1.113-.12*d+.012*c.mods[1]))
+        }
         hub.stub.position.set(axle*(1.51-.2*d),.189,side*.94)
         hub.stub.rotation.x=side*.32
         hub.position.z=side*(.96-.12*d)

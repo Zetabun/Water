@@ -68,13 +68,13 @@ const grid=[[0,0],[9,-3.4,-1.6,21.5,16.7],[6.5,3.4,2.7,19.7,14.9],
 function body(index){
   const [s,d,lane,pace,corner]=grid[index],p=road(s,d)
   return {...p,index,s:wrap(s,total),d,progress:s,lane,pace,corner,aim:d,stuck:0,reverse:0,
-    retired:false,lost:0,suspension:Array(8).fill(0),failure:null,
+    retired:false,wrecked:false,stripped:false,mods:[0,0,0,0],lost:0,suspension:Array(8).fill(0),failure:null,
     finish:0,vx:0,vy:0,w:0,mass:1,inertia:2.22,damage:Array(8).fill(0),revision:0,lastHit:null,
     wheel:0,steer:0,slip:0,roll:0,pitch:0,forward:0,braking:false}
 }
 export function create(racing=true){
   const player=body(0)
-  return {player,racing,debris:[],cars:racing?[player,body(1),body(2),body(3),body(4)]:[player],rank:racing?3:1,
+  return {player,racing,damageDealt:0,recovered:0,debris:[],cars:racing?[player,body(1),body(2),body(3),body(4)]:[player],rank:racing?3:1,
     time:0,lapStart:0,laps:[],lap:1,progress:0,s:0,d:0,hit:null,contacts:0,invalid:false}
 }
 // Rejoin at the same distance, retaining both damage and race progress.
@@ -92,7 +92,7 @@ function straighten(sim,c){
   return false
 }
 export function resetCar(sim){
-  if(sim.player.finish||sim.player.retired||sim.player.lost>=2||!straighten(sim,sim.player))return false
+  if(sim.player.finish||sim.player.retired||sim.player.wrecked||!straighten(sim,sim.player))return false
   sim.d=sim.player.d;sim.invalid=sim.time>0;sim.hit=null
   return true
 }
@@ -159,7 +159,9 @@ function rollDebris(w){
 // panels share part of a corner impact. Low speed rubbing is harmless.
 function dent(sim,c,x,y,nx,ny,force){
   const time=sim.time
-  if(force<2.4)return
+  if(force<2.4||c.wrecked)return 0
+  force*=1-.08*c.mods[2]
+  if(force<2.4)return 0
   const co=cos(c.a),si=sin(c.a),dx=x-c.x,dy=y-c.y
   const u=dx*co+dy*si,v=dy*co-dx*si
   const side=v>0?1:0
@@ -169,8 +171,13 @@ function dent(sim,c,x,y,nx,ny,force){
   const nose=abs(nx*co+ny*si)
   const strength=clamp(.05+(force-2.4)*.046,0,1)
   const primary=abs(u)<1.23?flank:abs(v)<.39&&nose>.73?end+1:corner
-  if(c.lastHit&&time-c.lastHit.time<.14&&c.lastHit.zone===primary&&force<c.lastHit.force*1.4)return
-  const apply=(zone,factor)=>{c.damage[zone]=Math.min(1,c.damage[zone]+strength*factor)}
+  if(c.lastHit&&time-c.lastHit.time<.14&&c.lastHit.zone===primary&&force<c.lastHit.force*1.4)return 0
+  let added=0
+  const apply=(zone,factor)=>{
+    const previous=c.damage[zone]
+    c.damage[zone]=Math.min(1,previous+strength*factor)
+    added+=c.damage[zone]-previous
+  }
   apply(primary,1)
   if(primary===end+1){
     apply(end,.52-v*.52);apply(end+2,.52+v*.52)
@@ -180,6 +187,9 @@ function dent(sim,c,x,y,nx,ny,force){
   if(primary===corner)strikeWheel(sim,c,corner,force,nose)
   c.lastHit={time,zone:primary,force,x,y}
   c.revision++
+  const total=c.damage.reduce((a,b)=>a+b,0)
+  c.wrecked=c.lost>=2||total>=(c===sim.player?5:2-.45*c.lost)
+  return added
 }
 // Steer at a point on the road ahead. Drivers share the player's tyre
 // model and vary their line to pass a slower car or avoid a blocked lane.
@@ -231,23 +241,24 @@ function drive(c,u,d){
   const fl=wear(mount[0]),fr=wear(mount[2]),rl=wear(mount[5]),rr=wear(mount[7])
   const frontLoss=fl+fr,rearLoss=rl+rr
   const engineLoss=clamp((c.damage[1]-.47)/.53,0,1)*.28
-  const disabled=c.lost>=2
+  const disabled=c.wrecked
   const gas=!disabled&&!!u.gas,brake=!disabled&&!!u.brake,hand=disabled||!!u.hand
   // Speed sensitive steering rack. Separate front/rear slip angles saturate
   // independently under braking, acceleration and rear wheel lock.
   const target=clamp(u.turn||0,-1,1)*(.075+.51/(1+(speed/11)**1.7))
   c.steer=approach(c.steer,target,dt*(target*c.steer<=0?3.55:2.05))
   const grip=1-.49*loose
+  const traction=1+.055*c.mods[1]
   const stopping=brake&&f>0||gas&&f<0
-  const drive=brake?(f>0?-12.5:-4.3):gas?(f<0?10:7.9*(1-(speed/42)**2)):0
+  const drive=brake?(f>0?-12.5*(1+.08*c.mods[3]):-4.3):gas?(f<0?10:7.9*(1+.075*c.mods[0])*(1-(speed/(42+c.mods[0]))**2)):0
   const efficiency=stopping?1-.25*frontLoss-.16*rearLoss:(1-engineLoss)*(1-.35*rearLoss)
   const acc=drive*grip*efficiency
   const front=clamp(.535-acc*.018,.4,.7)
   const steer=c.steer*sign(f)
   const slipF=steer-Math.atan2(l+1.39*c.w,Math.max(speed,3.6))
   const slipR=-Math.atan2(l-1.39*c.w,Math.max(speed,3.6))
-  const fy=(1-.48*frontLoss)*front*grip*12.6*Math.tanh(slipF*9)*(stopping?.84:1)
-  const ry=(1-.41*rearLoss)*(1-front)*grip*13.3*Math.tanh(slipR*10)*(hand?.16:gas?.97:1)
+  const fy=(1-.48*frontLoss)*front*grip*traction*12.6*Math.tanh(slipF*9)*(stopping?.84:1)
+  const ry=(1-.41*rearLoss)*(1-front)*grip*traction*13.3*Math.tanh(slipR*10)*(hand?.16:gas?.97:1)
   const damping=clamp((5-speed)/5,0,1)
   const lateral=fy+ry
   // Blend to rolling geometry at parking speed to avoid oscillating slip.
@@ -285,8 +296,15 @@ function resolve(sim,a,b,hit){
   a.x+=nx*fix*ia;a.y+=ny*fix*ia
   if(b){b.x-=nx*fix*ib;b.y-=ny*fix*ib}
   if(closing<=0)return
+  const active=!a.wrecked
   dent(sim,a,x,y,nx,ny,closing)
-  if(b)dent(sim,b,x,y,-nx,-ny,closing)
+  if(b){
+    // Credit new damage only when the player contributed to closing speed.
+    const added=dent(sim,b,x,y,-nx,-ny,closing)
+    const approachSpeed=-((a.vx-ay*a.w)*nx+(a.vy+ax*a.w)*ny)
+    if(a===sim.player&&active&&sim.racing&&approachSpeed>1)
+      sim.damageDealt+=added*clamp(approachSpeed/closing,0,1)
+  }
   const j=closing*(b?1.24:1.34)/(ia+ib+ra*ra/a.inertia+(b?rb*rb/b.inertia:0))
   const tangent=clamp((vy*nx-vx*ny)*.16,-j*.38,j*.38)
   const jx=nx*j+ny*tangent,jy=ny*j-nx*tangent
@@ -332,7 +350,7 @@ export function step(sim,u={}){
   for(const w of sim.debris)rollDebris(w)
   for(const car of sim.cars){
     if(car.finish)continue
-    drive(car,car.lost>=2?{}:car===sim.player?u:pilot(sim,car),car.d)
+    drive(car,car.wrecked?{}:car===sim.player?u:pilot(sim,car),car.d)
     car.x+=dt*car.vx;car.y+=dt*car.vy;car.a+=dt*car.w
   }
   collide(sim)
@@ -342,10 +360,10 @@ export function step(sim,u={}){
     const diff=wrap(p.s-car.s+total/2,total)-total/2
     car.progress+=diff;car.s=p.s;car.d=p.d
     const crossing=(line)=>sim.time-dt*(car.progress-line)/Math.max(.0001,diff)
-    if(sim.racing&&car.lost<2&&!car.finish&&car.progress>=laps*total)car.finish=crossing(laps*total)
+    if(sim.racing&&!car.wrecked&&!car.finish&&car.progress>=laps*total)car.finish=crossing(laps*total)
     if(car===sim.player){
       sim.s=p.s;sim.d=p.d;sim.progress=car.progress
-      if(car.lost<2&&car.progress>=sim.lap*total){
+      if(!car.wrecked&&car.progress>=sim.lap*total){
         const when=crossing(sim.lap*total)
         if(!sim.invalid)sim.laps.push(when-sim.lapStart)
         sim.lapStart=when;sim.lap++;sim.invalid=false
@@ -355,7 +373,7 @@ export function step(sim,u={}){
   sim.rank=standings(sim).indexOf(sim.player)+1
 }
 export function standings(sim){
-  const out=c=>Number(c.retired||c.lost>=2)
+  const out=c=>Number(c.retired||c.wrecked)
   return [...sim.cars].sort((a,b)=>out(a)-out(b)||
     (a.finish&&b.finish?a.finish-b.finish:a.finish?-1:b.finish?1:b.progress-a.progress))
 }
