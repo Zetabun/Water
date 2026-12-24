@@ -130,3 +130,11 @@ dialog::backdrop{background:#020b1cc9}
  #back.show{display:flex;align-items:center;justify-content:space-between;position:fixed;bottom:max(10px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:calc(100% - 28px);max-width:510px;z-index:4;background:#091e35f5;border:1px solid var(--edge);color:var(--gold);box-shadow:0 4px 8px #06122377}
  #shop{margin-bottom:52px}
 }
+@media(min-width:736px){
+ #shop{align-self:stretch;height:auto;max-height:none;contain:size}
+ #list{flex:1;min-height:0}
+}
+@media(max-width:410px){
+ #location{padding:4px 6px;min-height:25px;font-size:11px;top:5px;left:6px}
+ #location img{height:16px;width:16px}
+}

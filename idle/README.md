@@ -11,6 +11,7 @@ Build a salvage fleet across eight coasts. Tap or hold **Haul salvage** and hire
 - Voyages open at 2,600. One expedition can run at a time, including offline. Collect one permanent relic per coast and route. Repeats give bonus gold.
 - At Frostglass, use compass clues in the sonar grid to find a hidden wreck.
 - At 16 million, prestige for stars and a permanent 25% additive bonus per reset. Sail farther to earn more stars. Choose Fair winds, Silent sea or Storm season for the next run.
+- After prestige, enable the optional harbourmaster in Tides to buy an efficient fleet level every 30 seconds. Each hire costs at most 15% of the current balance. This works offline and stays active across tides until disabled.
 - Save 200 trillion at Dawn’s End to light the beacon and complete the story. Keep playing for more beacons, all 24 relics and 12 medals.
 
 ## Development

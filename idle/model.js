@@ -65,7 +65,7 @@ export const badges=[
  ['Safe harbour','Light the first beacon',s=>s.beacons>0]
 ]
 export function fresh(){
- return {version:1,stamp:Date.now(),gold:0,total:0,life:0,seconds:0,cycle:0,stars:0,mode:0,
+ return {version:1,auto:false,shift:30,stamp:Date.now(),gold:0,total:0,life:0,seconds:0,cycle:0,stars:0,mode:0,
  lv:fleet.map(()=>0),gear:tech.map(()=>false),rank:legacy.map(()=>0),winch:0,
  items:[],medals:[],wins:[],sonar:0,target:0,pings:[],wrecks:0,hauls:0,crates:0,trips:0,rushes:0,runHauls:0,
  voyage:null,charge:0,rush:0,drift:38,beacons:0,seen:[],sound:true,reduce:false,guide:true}
@@ -108,7 +108,32 @@ export function pull(s){
  }
  return earn(s,value*(s.rush?3:1))
 }
+// Price each available level by seconds to recover its cost. The 15% ceiling
+// applies per purchase, including during offline simulation.
+function recruit(s){
+ let best=-1,seconds=Infinity
+ for(let i=0;i<fleet.length;i++){
+  if(s.total<fleet[i][3]||s.lv[i]>=250)continue
+  const cost=price(s,i)
+  if(cost>s.gold*.15)continue
+  const payback=cost/(power(s,i,s.lv[i]+1)-power(s,i))
+  if(payback<seconds){best=i;seconds=payback}
+ }
+ if(best>=0)buy(s,best)
+}
 export function advance(s,dt){
+ dt=Math.max(0,Math.min(dt,cap(s)))
+ if(!s.auto||!s.cycle)return elapse(s,dt)
+ let gross=0
+ while(dt>=s.shift){
+  gross+=elapse(s,s.shift)
+  dt-=s.shift;s.shift=30
+  recruit(s)
+ }
+ s.shift-=dt
+ return gross+elapse(s,dt)
+}
+function elapse(s,dt){
  dt=Math.max(0,Math.min(dt,cap(s)))
  s.seconds+=dt;s.sonar=Math.max(0,s.sonar-dt)
  const v=earn(s,rate(s)*(dt+2*Math.min(dt,s.rush)))
@@ -144,10 +169,14 @@ export function reset(s,mode){
  if(!gain||!modes[mode])return false
  if(!s.wins.includes(s.mode))s.wins.push(s.mode)
  const next=fresh()
- for(let k of ['life','seconds','rank','items','medals','wrecks','hauls','crates','rushes','trips','beacons','seen','sound','reduce','guide','wins'])next[k]=s[k]
+ for(let k of ['auto','life','seconds','rank','items','medals','wrecks','hauls','crates','rushes','trips','beacons','seen','sound','reduce','guide','wins'])next[k]=s[k]
  next.stars=s.stars+gain;next.mode=mode;next.cycle=s.cycle+1
  earn(next,[0,100,2000,25000,300000,4e6][s.rank[1]])
  return next
+}
+export function migrate(s){
+ if(s?.version===1&&s.auto===undefined&&s.shift===undefined)return {...s,auto:false,shift:30}
+ return s
 }
 export function valid(s){
  if(!s||s.version!==1)return false
@@ -160,7 +189,7 @@ export function valid(s){
   }else if(typeof a!==typeof b||typeof a==='number'&&(!Number.isFinite(b)||b<0||b>1e100))return false
  }
  const v=s.voyage
- return Number.isInteger(s.target)&&s.target<25&&s.pings.length<4&&s.pings.every(x=>x<25)&&modes[s.mode]!==undefined&&Number.isInteger(s.mode)&&s.winch<=40&&s.beacons<=40&&s.cycle<1e6&&
+ return s.shift>0&&s.shift<=30&&Number.isInteger(s.target)&&s.target<25&&s.pings.length<4&&s.pings.every(x=>x<25)&&modes[s.mode]!==undefined&&Number.isInteger(s.mode)&&s.winch<=40&&s.beacons<=40&&s.cycle<1e6&&
  s.lv.every(x=>x<=250)&&s.rank.every((x,i)=>x<=legacy[i][3])&&s.items.every(x=>x<24)&&
  (v===null||!!v&&Number.isInteger(v.i)&&!!routes[v.i]&&Number.isInteger(v.z)&&!!seas[v.z]&&
  Number.isFinite(v.left)&&v.left>=0&&Number.isFinite(v.time)&&v.time>0)

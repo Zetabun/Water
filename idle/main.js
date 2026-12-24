@@ -1,4 +1,4 @@
-import * as M from './model.js'
+import * as M from './model.js?v=101'
 import {draw,splash,sprite} from './art.js'
 const $=id=>document.getElementById(id)
 const icon=n=>`<img src="${sprite(n)}" alt="">`
@@ -49,7 +49,7 @@ function load(){
  try{
  let data=localStorage.getItem(key)
  if(data){
- let state=JSON.parse(data)
+ let state=M.migrate(JSON.parse(data))
  if(!M.valid(state))throw Error()
  s=state
  }else s.stamp=Date.now()
@@ -59,11 +59,11 @@ function load(){
 }
 function tick(away=false){
  if(suspended)return
- let now=Date.now(),dt=Math.max(0,(now-last)/1000),z=M.zone(s),v=M.advance(s,dt)
+ let now=Date.now(),dt=Math.max(0,(now-last)/1000),z=M.zone(s),oldLevels=M.levels(s),before=s.gold,v=M.advance(s,dt)
  s.stamp=last=now
  if(away||dt>30){
  save()
- if(dt>=45&&v>0)sheet('Welcome back',panel('+'+fmt(v)+' gold',`Your crew worked for ${dur(Math.min(M.cap(s),dt))}. Your offline limit is ${M.cap(s)/3600} hours.${s.voyage?.left===0?' A voyage is ready to collect.':''}`)+btn('Back to sea','close','primary'))
+ if(dt>=45&&v>0)sheet('Welcome back',panel('+'+fmt(v)+' gold earned',`Your crew worked for ${dur(Math.min(M.cap(s),dt))}. Your offline limit is ${M.cap(s)/3600} hours.${M.levels(s)>oldLevels?' The harbourmaster spent '+fmt(Math.max(0,before+v-s.gold))+' gold on '+(M.levels(s)-oldLevels)+' levels.':''}${s.voyage?.left===0?' A voyage is ready to collect.':''}`)+btn('Back to sea','close','primary'))
  }else if(M.zone(s)>z)discovery()
 }
 function discovery(){
@@ -97,7 +97,7 @@ function top(){
 }
 const lessons=[
  [0,'Welcome aboard!', 'Hold Haul salvage to earn 12 gold. I’m Kit, your harbour guide.',()=>s.total<12&&!s.cycle],
- [1,'Hire your first deckhand','Tap the gold price below to earn gold automatically, even while you’re away.',()=>!M.levels(s)&&!s.cycle,'Fleet'],
+ [1,'Hire your first deckhand','Tap the Deckhand price to earn gold automatically, even while you’re away.',()=>!M.levels(s)&&!s.cycle,'Fleet'],
  [2,'A working harbour','Your crew earns while you’re away for up to 8 hours. Buy more crew or upgrade the winch for stronger hauls.',()=>!s.winch&&s.total<95&&!s.cycle],
  [3,'Launch a skiff','Buy a Net skiff for 95 gold. Each fleet unit doubles its own output every 10 levels.',()=>!s.cycle&&s.total>=95&&!s.lv[1]&&s.total<600,'Fleet'],
  [4,'Gold rush','Haul 60 times to triple haul and fleet income for 15 seconds. Hold to keep hauling.',()=>s.total>=180&&!s.rushes&&M.haul(s)],
@@ -127,6 +127,7 @@ function guide(){
 }
 function fleetList(){
  let content=bar('Shipyard',M.levels(s)?[1,10,Infinity].map(n=>btn(n===Infinity?'Max':'×'+n,'bulk:'+n,bulk===n?'selected':'')).join(''):'')
+ if(s.auto)content+=row('captain','Auto hiring','The harbourmaster is on duty.',btn('Stop','auto'))
  if(!M.levels(s))content+='<p class="note">Hire crew to bring in gold automatically.</p>'
  const next=M.fleet.find(f=>s.total<f[3])
  if(M.haul(s)&&M.levels(s)){
@@ -142,6 +143,7 @@ function fleetList(){
  content+=row(img,name+' <span>Lv '+l+'</span>',details,q?price(cost,'buy:'+i):'Max')
  }
  if(next)content+=panel('Next · '+next[0],`Earn ${fmt(next[3])} gold this tide to unlock. Spending is safe.`,meter(s.total,next[3])+`<small>${fmt(s.total)} / ${fmt(next[3])}</small>`)
+ if(s.total<420)content+=row('light','The lost fleet',M.seas[0][2])
  return content
 }
 function works(){
@@ -169,6 +171,7 @@ function tides(){
  let gain=M.prestige(s),out=bar('Tide '+(s.cycle+1)+' · '+M.modes[s.mode][0],star+' '+s.stars)
  if(M.zone(s)===7&&s.beacons<40)out+=panel('The first lighthouse','Spend '+fmt(M.lamp(s))+' gold to light beacon '+(s.beacons+1)+' and multiply income by 1.5 forever.',btn('Light beacon','beacon','primary',s.gold<M.lamp(s)))
  out+=panel('Prestige · '+(gain?'+'+gain+' stars':'Lantern Sound'),gain?'Sail on for more stars, or begin a new tide with +25% permanent income per prestige.':'Earn 16M gold this tide to prestige again.',btn('Review prestige','review','primary',!gain))
+ if(s.cycle)out+=panel('Harbourmaster','Every 30 seconds, buy one fleet level with the fastest payback costing up to 15% of your balance. Works offline. Switch off to save for a beacon.',btn(s.auto?'Auto hiring on · Stop':'Enable auto hiring','auto',s.auto?'buy':''))
  out+='<h3>Permanent upgrades</h3><p class="note">Ranks survive every tide.</p>'
  return out+M.legacy.map(([name,desc,cost,max,img],i)=>{
  let n=s.rank[i],p=cost+n
@@ -228,7 +231,7 @@ function settings(){
  <div class="flex">${btn('How to play','help')+btn('Replay tips','replay')}</div>
  <h3>Save game</h3><p>${unreadable||failed?'Autosave unavailable. Export your save before leaving.':'Saved automatically in this browser. Export a copy before changing devices or clearing site data.'}</p>
  <div class="flex">${btn('Export save','export')+btn('Import save','import')}</div><p id="message"></p>
- <small>Tidekeep 1.0 · ${M.cap(s)/3600}h offline limit</small>`)
+ <small>Tidekeep 1.0.1 · ${M.cap(s)/3600}h offline limit</small>`)
 }
 function help(){
  sheet('How to play',[
@@ -239,6 +242,7 @@ function help(){
  ['Voyages','At 2,600, send one expedition at a time. Choose a coast and route. Collect its cargo to claim gold and a permanent relic. New routes unlock at Coral Crown and Frostglass.'],
  ['Sonar','At Frostglass, search the water for a wreck. Every missed ping gives its exact compass direction. After four pings or a hit the scanner recharges for three minutes.'],
  ['Prestige','At 16M, Tides lets you restart with stars, a permanent income bonus and a choice of sailing rules. Each tenfold increase in earnings adds two base stars. Spend stars on permanent upgrades.'],
+ ['Harbourmaster','After your first prestige, enable auto hiring in Tides. The harbourmaster can spend up to 15% of your current gold every 30 seconds, including offline. This setting carries into new tides.'],
  ['The lost fleet','Reach Dawn’s End and save 200T gold to light the beacon. After the ending, complete the log, beat challenge tides or light more beacons.']
  ].map(([title,desc])=>'<h3 class="gold">'+title+'</h3><p>'+desc+'</p>').join('')+btn('Back','settings'))
 }
@@ -303,10 +307,11 @@ function act(cmd){
  if(next){
  let gain=next.stars-s.stars
  s=next;destination=-1;bulk=1;changeTab('Tides')
- reward('Tide '+(s.cycle+1),'+'+gain+' stars · '+M.modes[mode][0]+'<br>Spend stars in Tides, then head to Fleet to start rebuilding.')
+ reward('Tide '+(s.cycle+1),'+'+gain+' stars · '+M.modes[mode][0]+'<br>Spend stars in Tides and enable the harbourmaster for automatic hiring. Head to Fleet to start rebuilding.')
  }
  break
  }
+ case 'auto':if(s.cycle){s.auto=!s.auto;s.shift=30;toast(s.auto?'Harbourmaster on duty':'Auto hiring paused')}break
  case 'rank':{
  let p=M.legacy[i][2]+s.rank[i]
  if(s.rank[i]<M.legacy[i][3]&&s.stars>=p){s.rank[i]++;s.stars-=p;sound(1);toast(M.legacy[i][0]+' upgraded')}
@@ -332,7 +337,7 @@ $('file').onchange=async()=>{
  let f=$('file').files[0];if(!f)return
  try{
  if(f.size>200000)throw Error()
- let v=JSON.parse(await f.text())
+ let v=M.migrate(JSON.parse(await f.text()))
  if(!M.valid(v))throw Error()
  readFile=v;sheet('Import save',panel('Tide '+(v.cycle+1)+' · '+fmt(v.life)+' lifetime gold','This replaces the current game on this device.')+btn('Replace game','replace','primary')+btn('Cancel','settings'))
  }catch{settings();$('message').textContent='This file is not a valid Tidekeep save. Your progress is unchanged.'}
