@@ -231,7 +231,7 @@ function settings(){
  <div class="flex">${btn('How to play','help')+btn('Replay tips','replay')}</div>
  <h3>Save game</h3><p>${unreadable||failed?'Autosave unavailable. Export your save before leaving.':'Saved automatically in this browser. Export a copy before changing devices or clearing site data.'}</p>
  <div class="flex">${btn('Export save','export')+btn('Import save','import')}</div><p id="message"></p>
- <small>Tidekeep 1.0.1 · ${M.cap(s)/3600}h offline limit</small>`)
+ <small>Tidekeep 1.0.2 · ${M.cap(s)/3600}h offline limit</small>`)
 }
 function help(){
  sheet('How to play',[
@@ -392,7 +392,7 @@ function frame(t){
  if(t-lastDraw>(s.reduce?450:50)){draw($('sea'),s,t/1000);lastDraw=t}
  requestAnimationFrame(frame)
 }
-html('logo',icon('anchor'));html('hook',icon('hook'));html('goldIcon',coin)
+html('cargo',icon('crate'));html('logo',icon('anchor'));html('hook',icon('hook'));html('goldIcon',coin)
 for(let [actName,image] of [['log','book'],['settings','gear']])document.querySelector('header [data-act='+actName+']').innerHTML=icon(image)
 load();render();requestAnimationFrame(frame)
 setInterval(()=>{if(!document.hidden&&!suspended){tick();if(dirty||M.rate(s)||s.rush||s.voyage||s.sonar)render()}},250)
