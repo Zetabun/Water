@@ -1,5 +1,7 @@
 # Project Apex v0.6 · Breaker’s Yard
 
+**Working on the code?** Read [AGENTS.md](AGENTS.md) before making changes.
+
 [Drive the yard](https://zetabun.github.io/Water/car/) · [Play the original touring game](https://zetabun.github.io/Water/car/touring.html)
 
 Race the 1974 Braddock V8 against four computer-controlled drivers for three laps of a 437 m circuit. All five cars use the same steering, tyre, braking and collision physics. The race ends when you cross the line. Cars still racing are listed in order of progress.
@@ -47,7 +49,7 @@ Each corner time includes a fixed stretch of the approach and ends just beyond t
 
 ## Development
 
-Serve the repository root with `python3 -m http.server 8000` and open `http://localhost:8000/car/`. No build or remote assets are required. Run the simulation tests with `node --test car/core.test.js`.
+Serve the repository root with `python3 -m http.server 8000` and open `http://localhost:8000/car/touring.html`. No build or remote assets are required. Run the simulation tests with `node --test car/core.test.js`.
 
 - `core.js` defines the circuit, fixed 120 Hz driving rules, driver targets, prize table and saved progression.
 - `world.js` and `saloon.js` draw the course and cars. The garage artwork, rotating car sprites and paddock sprite sheet are original generated game assets.
